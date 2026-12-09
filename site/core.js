@@ -1,0 +1,132 @@
+// Tmall Global 정산 핵심 로직 (브라우저/Node 공용)
+const ORDER_ST = {'交易成功':'거래완료','卖家已发货，等待买家确认':'발송완료(수령대기)','交易关闭':'거래종료','等待卖家发货':'발송대기','等待买家付款':'결제대기'};
+const REFUND_ST = {'没有申请退款':'없음','退款成功':'환불완료','买家已经申请退款，等待卖家同意':'환불요청','退款关闭':'환불철회','卖家拒绝退款':'환불거절'};
+const CARRIER = {'中通':'중통(ZTO)','圆通':'위안퉁(YTO)','申通':'선퉁(STO)','韵达':'윈다(Yunda)','顺丰':'순펑(SF)','京东':'징둥(JD)','极兔':'지투(J&T)','邮政':'중국우정(EMS)','EMS':'EMS'};
+const carrier = v => { v = String(v).trim(); const k = Object.keys(CARRIER).find(k => v.includes(k)); return k ? CARRIER[k] : v; };
+const num = v => { const n = parseFloat(String(v).replace(/,/g,'')); return isNaN(n) ? 0 : n; };
+const ymd = v => v instanceof Date
+  ? `${v.getFullYear()}-${String(v.getMonth()+1).padStart(2,'0')}-${String(v.getDate()).padStart(2,'0')}`
+  : String(v || '').trim().slice(0,10);
+
+function refineTmall(rows) {
+  if (!rows.length || !('商家编码' in rows[0])) throw new Error('Tmall 주문 파일 형식 아님 (商家编码 열 없음)');
+  return rows.filter(r => r['子订单编号']).map(r => {
+    const code = String(r['商家编码'] || r['外部系统编号']).trim().toUpperCase();
+    const shipped = !!String(r['发货时间']).trim();
+    // 매출 기준 = 买家应付货款 (Alipay 결제·生意参谋·운영사 리포트와 동일). 实付는 플랫폼 할인 차감 후 구매자 부담액
+    const paid = num(r['买家应付货款']);
+    const refund = Math.min(num(r['退款金额']), paid); // 환불도 应付 기준으로 나옴
+    const rs = String(r['退款状态']), os = String(r['订单状态']);
+    const refunding = !['没有申请退款','退款成功','退款关闭','卖家拒绝退款'].includes(rs);
+    let type;
+    if (shipped) type = rs === '退款成功' ? '반품' : '판매';
+    else type = (os === '交易关闭' || rs === '退款成功') ? '취소' : '미발송';
+    const title = String(r['商品标题']);
+    return {
+      주문번호: String(r['子订单编号']), 주문일: String(r['订单创建时间']).slice(0,10),
+      결제일: String(r['订单付款时间']).slice(0,10), 발송일: String(r['发货时间']).slice(0,10),
+      수령확인일: String(r['确认收货时间']).slice(0,10),
+      택배사: carrier(r['物流公司']), 운송장번호: String(r['物流单号']).trim(),
+      품번: code.slice(0,11), 색상: code.slice(11,13), 사이즈: code.slice(13) || 'OS', SKU: code.slice(0,13),
+      상품명: (title.match(/^[^㐀-鿿]*/)[0]).replace(/^KANGOL\s*/i,'').replace(/\s*\d{2}\s*$/,'').trim(),
+      색상명: (String(r['商品属性']).match(/颜色分类:([^\[;]+)/) || [,''])[1].trim(),
+      수량: num(r['购买数量']), 정가: num(r['商品价格']), 결제금액: paid, 실결제금액: num(r['买家实付金额']), 환불금액: refund,
+      주문상태: ORDER_ST[os] || os, 환불상태: REFUND_ST[rs] || rs,
+      정산구분: type, 정산확정: os === '交易成功', 비고: shipped && refunding ? '환불요청중' : '',
+    };
+  });
+}
+
+function parseErp(aoa) {
+  const h = aoa.findIndex(r => r.includes('발생일자') && r.includes('품번'));
+  if (h < 0) throw new Error('ERP 출고/반품 파일 형식 아님 (발생일자·품번 헤더 없음)');
+  const H = aoa[h].map(x => String(x).trim()), c = n => H.indexOf(n);
+  return aoa.slice(h+1).filter(r => r[c('구분')] && r[c('품번')]).map(r => ({
+    발생일자: ymd(r[c('발생일자')]), 구분: String(r[c('구분')]).trim(),
+    매장코드: String(r[c('매장코드')]), 매장명: String(r[c('매장약명')]), 전표번호: String(r[c('전표번호')]),
+    품번: String(r[c('품번')]).trim().toUpperCase(), 품명: String(r[c('품명')]), 색상: String(r[c('색상')]).trim().toUpperCase(),
+    수량: Math.abs(num(r[c('합계')])), 현판매가: num(r[c('현판매가')]), 금액: Math.abs(num(r[c('합계금액(V+)')])),
+  })).reduce((acc, e) => { // 같은 전표·SKU(사이즈 행 분리 등)는 한 행으로 합산, 키 = 누적 저장 시 중복 판별
+    e.SKU = e.품번 + e.색상; e.키 = [e.발생일자, e.구분, e.매장코드, e.전표번호, e.SKU].join('|');
+    const x = acc.find(a => a.키 === e.키); if (x) { x.수량 += e.수량; x.금액 += e.금액; } else acc.push(e); return acc; }, []);
+}
+
+// 월(yyyy-mm) 기준 SKU 대조: Tmall 발송월 vs ERP 발생월
+function matchErp(orders, erp, month) {
+  const g = {}, row = k => g[k] = g[k] || {SKU:k, 품번:k.slice(0,11), 색상:k.slice(11), 품명:'', T출고:0, T반품:0, E출고:0, E반품:0, E금액:0};
+  orders.filter(o => o.발송일.startsWith(month) && (o.정산구분 === '판매' || o.정산구분 === '반품')).forEach(o => {
+    const x = row(o.SKU); x.T출고 += o.수량; if (o.정산구분 === '반품') x.T반품 += o.수량; x.품명 = x.품명 || o.상품명;
+  });
+  erp.filter(e => e.발생일자.startsWith(month)).forEach(e => {
+    const x = row(e.SKU); x.품명 = e.품명 || x.품명;
+    if (e.구분 === '반품') x.E반품 += e.수량; else { x.E출고 += e.수량; x.E금액 += e.금액; }
+  });
+  return Object.values(g).map(x => {
+    const d1 = x.T출고 - x.E출고, d2 = x.T반품 - x.E반품;
+    x.출고차이 = d1; x.반품차이 = d2;
+    x.결과 = !d1 && !d2 ? '일치' : [d1 > 0 ? 'ERP 출고 누락' : d1 < 0 ? 'ERP 출고 초과' : '', d2 > 0 ? 'ERP 반품 미등록' : d2 < 0 ? 'ERP 반품 초과' : ''].filter(Boolean).join(' / ');
+    return x;
+  }).sort((a,b) => (a.결과==='일치') - (b.결과==='일치') || a.SKU.localeCompare(b.SKU));
+}
+
+// ERP 판매등록 업로드 양식(데이터파일처리_판매등록.xlsx) 20열 그대로
+const ERP_COLS = ['업무구분','일자','거래처코드','거래처존','바코드','품번','색상','사이즈','수량','실판매금액','비고','비고2','비고3','비고4','반품구분','몰주문번호','주문자명','배송비','결제방법','자사몰행사'];
+// 서울외국환중개 매매기준율 텍스트(XML <set label='26.11.23' value='200.62'/> 또는 "2026-11-23 200.62" 줄) → {날짜: 환율}
+function parseRates(text) {
+  const r = {};
+  for (const m of String(text).matchAll(/label='(\d{2})\.(\d{2})\.(\d{2})'\s+value='([\d.]+)'/g)) r[`20${m[1]}-${m[2]}-${m[3]}`] = +m[4];
+  for (const m of String(text).matchAll(/^\s*(\d{4})[-./](\d{1,2})[-./](\d{1,2})[^\d\n]+([\d,]+(?:\.\d+)?)/gm))
+    r[`${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`] = +m[4].replace(/,/g,'');
+  return r;
+}
+// 휴일·주말은 직전 영업일 고시 환율 적용
+function rateOn(rates, date) {
+  const k = Object.keys(rates).filter(d => d <= date).sort().pop();
+  return k && date.slice(0,7) >= k.slice(0,7) && (new Date(date) - new Date(k)) / 864e5 <= 7 ? rates[k] : 0;
+}
+
+// Tmall 발송시각은 송장 일괄등록 시각이라 실제 출고일과 다름 → SKU별 ERP 출고일을 주문에 배정
+// 이미 판매등록된 주문은 등록 일자로 고정하고 그 수량을 ERP 출고에서 먼저 차감, 남은 출고를 미등록 주문에 발송·결제순 배정
+// shortcut: 같은 SKU 안에서 어느 주문이 먼저 나갔는지는 알 수 없어 결제순 배정, 일자×SKU 합계만 ERP와 일치
+const isShipped = o => o.정산구분 === '판매' || o.정산구분 === '반품';
+function assignErpDates(orders, erp, regs) {
+  const q = {}, sold = {};
+  (regs || []).filter(r => r.구분 === '판매').forEach(r => sold[String(r.주문번호)] = r.일자);
+  erp.filter(e => e.구분 !== '반품').sort((a,b) => a.발생일자.localeCompare(b.발생일자))
+    .forEach(e => { (q[e.SKU] = q[e.SKU] || []).push(...Array(e.수량).fill(e.발생일자)); });
+  orders.forEach(o => o.ERP출고일 = '');
+  orders.filter(o => sold[o.주문번호]).forEach(o => {
+    o.ERP출고일 = sold[o.주문번호]; const u = q[o.SKU] || [];
+    for (let n = 0; n < o.수량; n++) { const i = u.indexOf(o.ERP출고일); u.splice(i >= 0 ? i : 0, 1); }
+  });
+  orders.filter(o => isShipped(o) && !sold[o.주문번호])
+    .sort((a,b) => a.발송일.localeCompare(b.발송일) || a.결제일.localeCompare(b.결제일) || a.주문번호.localeCompare(b.주문번호))
+    .forEach(o => { const u = (q[o.SKU] || []).splice(0, o.수량); o.ERP출고일 = u.length === o.수량 ? u[0] : ''; });
+}
+
+// 미등록 판매·반품 라인: 판매 = ERP 출고일이 기준일 이전인 미등록 발송주문, 반품 = 발송 후 환불완료인데 반품 미등록
+// 반품 일자: 같은 회차에 판매도 나가면 판매일과 같게(상쇄), 이미 판매등록된 주문이면 기준일
+function pendingLines(orders, regs, rates, upto, storeCode) {
+  const done = new Set((regs || []).map(r => r.주문번호 + '|' + r.구분)), out = [];
+  const line = (o, 구분, 일자, q, cny, note) => { const fx = rateOn(rates, 일자);
+    return {키: o.주문번호 + '|' + 구분, 주문번호: o.주문번호, 구분, 일자, 품번: o.품번, 색상: o.색상, 사이즈: o.사이즈, 수량: q,
+      CNY: cny, 환율: fx, 실판매금액: fx ? Math.round(cny * fx) : 0, 비고2: fx ? note : '환율 없음', 운송장번호: o.운송장번호, 상품명: o.상품명}; };
+  orders.filter(isShipped).sort((a,b) => (a.ERP출고일 || '9').localeCompare(b.ERP출고일 || '9') || a.주문번호.localeCompare(b.주문번호)).forEach(o => {
+    const saleNow = !done.has(o.주문번호 + '|판매') && o.ERP출고일 && o.ERP출고일 <= upto;
+    if (saleNow) out.push(line(o, '판매', o.ERP출고일, o.수량, o.결제금액, o.비고));
+    if (o.정산구분 === '반품' && !done.has(o.주문번호 + '|반품') && (saleNow || done.has(o.주문번호 + '|판매')))
+      out.push(line(o, '반품', saleNow ? o.ERP출고일 : upto, -o.수량, -o.환불금액, '출고 후 환불'));
+  });
+  return out;
+}
+const toErpRow = (l, storeCode) => ({업무구분:7, 일자:l.일자, 거래처코드:storeCode, 거래처존:'A', 바코드:'', 품번:l.품번, 색상:l.색상, 사이즈:l.사이즈,
+  수량:l.수량, 실판매금액:l.실판매금액, 비고:`¥${l.CNY} × ${l.환율 || '환율없음'}`, 비고2:l.비고2 || '', 비고3:l.운송장번호 || '', 비고4:'', 반품구분:'',
+  몰주문번호:l.주문번호, 주문자명:'', 배송비:'', 결제방법:'', 자사몰행사:''});
+
+// Tmall 주문 누적 병합: 같은 주문번호는 새 파일 값으로 덮어씀(상태 갱신)
+function mergeOrders(stored, fresh) { const m = new Map(stored.map(o => [o.주문번호, o])); fresh.forEach(o => m.set(o.주문번호, o)); return [...m.values()]; }
+
+// 주(월요일 시작) 키
+function weekOf(d) { const t = new Date(d + 'T00:00:00'); t.setDate(t.getDate() - ((t.getDay() + 6) % 7)); return ymd(t); }
+
+if (typeof module !== 'undefined') module.exports = {isShipped, assignErpDates, pendingLines, toErpRow, mergeOrders, weekOf, parseRates, rateOn, ERP_COLS, refineTmall, parseErp, matchErp, ymd};
