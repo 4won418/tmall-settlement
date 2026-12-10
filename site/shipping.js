@@ -43,15 +43,15 @@ async function readLabels(buf, onProgress) {
 // 배송메세지 내림차순 순번을 운송장에 매칭, 순번 순서로 페이지를 다시 묶고 QR 왼쪽 위에 번호 기재
 async function stampLabels(buf, labels, list) {
   const { PDFDocument, StandardFonts, rgb } = window.PDFLib;
-  const src = await PDFDocument.load(buf.slice(0)), out = await PDFDocument.create(), font = await out.embedFont(StandardFonts.HelveticaBold);
+  const src = await PDFDocument.load(buf.slice(0)), out = await PDFDocument.create(), font = await out.embedFont(StandardFonts.Helvetica);
   const idx = new Map(list.map((r, i) => [r.배송메세지, i + 1]));
   const pages = labels.map(l => ({ ...l, no: idx.get(l.code) || 0 })).sort((a, b) => (a.no || 1e9) - (b.no || 1e9) || a.page - b.page);
   const copied = await out.copyPages(src, pages.map(p => p.page - 1));
   copied.forEach((pg, i) => {
     out.addPage(pg); const no = pages[i].no; if (!no) return;
-    const { width: W, height: H } = pg.getSize(), size = Math.round(H * 0.045), t = String(no), tw = font.widthOfTextAtSize(t, size);
+    const { width: W, height: H } = pg.getSize(), size = Math.round(H * 0.0225), t = String(no), tw = font.widthOfTextAtSize(t, size);
     // QR 왼쪽 위: 라벨 폭 86%·높이 위에서 50% 지점 (283×425pt 기준 x≈244, QR 상단 y≈211)
-    const x = W * 0.862 - tw - 4, y = H * (1 - 0.497) - size * 0.8;
+    const x = W * 0.862 - tw - 4, y = H * (1 - 0.497) - size * 1.2;
     pg.drawText(t, { x, y, size, font, color: rgb(0, 0, 0) });
   });
   return { bytes: await out.save(), pages };
