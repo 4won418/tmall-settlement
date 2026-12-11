@@ -145,4 +145,22 @@ function resolveInternal(rows, orders, from, to) {
   return { ids, 운송장: ids.length - sku, SKU: sku, 미확인: rows.length - ids.length };
 }
 
-if (typeof module !== 'undefined') module.exports = {resolveInternal, isShipped, assignErpDates, pendingLines, toErpRow, mergeOrders, weekOf, parseRates, rateOn, ERP_COLS, refineTmall, parseErp, matchErp, ymd};
+// 월별 목표 대비 실적·예상 판매손익 (내부구매 제외, 원화 = 결제일 CNH 매매기준율)
+// fee: {플랫폼, 알리페이, TP율} 비율, TP고정 원/월 · cost: {품번: 원가(V+)} · upto: 손익을 계산할 마지막 월
+function monthlyPerf(orders, rates, targets, fee, cost, upto) {
+  const M = {}, get = k => M[k] = M[k] || {월: k, 목표: 0, 결제: 0, 택가: 0, 매출W: 0, 환불W: 0, 수량: 0, 원가: 0, 원가없음: 0};
+  Object.keys(targets || {}).forEach(k => get(k).목표 = +targets[k] || 0);
+  orders.filter(o => o.결제일 && !o.내부구매).forEach(o => {
+    const m = get(o.결제일.slice(0, 7)), r = rateOn(rates, o.결제일), ref = o.환불상태 === '환불완료' ? o.환불금액 : 0;
+    m.결제 += o.결제금액; m.택가 += (o.정가 || 0) * o.수량; m.매출W += Math.round(o.결제금액 * r); m.환불W += Math.round(ref * r);
+    if (!ref) { m.수량 += o.수량; const c = cost[o.품번]; if (c) m.원가 += c * o.수량; else m.원가없음 += o.수량; }
+  });
+  return Object.values(M).sort((a, b) => a.월.localeCompare(b.월)).map(m => {
+    const 순매출 = m.매출W - m.환불W, live = m.월 <= upto;
+    const 플랫폼 = Math.round(순매출 * fee.플랫폼), 알리페이 = Math.round(순매출 * fee.알리페이), TP = live ? Math.round(fee.TP고정 + 순매출 * fee.TP율) : 0;
+    return {...m, 순매출, 달성률: m.목표 ? 순매출 / m.목표 : null, 할인율: m.택가 ? 1 - m.결제 / m.택가 : null,
+      플랫폼, 알리페이, TP, 손익: live ? 순매출 - 플랫폼 - 알리페이 - TP - m.원가 : null};
+  });
+}
+
+if (typeof module !== 'undefined') module.exports = {monthlyPerf, resolveInternal, isShipped, assignErpDates, pendingLines, toErpRow, mergeOrders, weekOf, parseRates, rateOn, ERP_COLS, refineTmall, parseErp, matchErp, ymd};

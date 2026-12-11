@@ -7,6 +7,7 @@
  *   등록     ERP 판매등록 이력(주문번호+구분) 내부구매 후기용 내부구매 주문번호
  *   업로드   업로드 1회 = 1행 (삭제하면 그 업로드로 들어간 행만 지움)
  *   로그     로그인·등록 등 작업 기록
+ *   설정     월별 매출목표·비용률 (공개 저장소에 두지 않으려고 시트에 보관)   원가  품번별 사후원가(V+)·복종
  * 주문·ERP·내부구매 행은 덮어쓰지 않고 업로드ID와 함께 쌓음 → 같은 키는 가장 최근 행 사용
  * 최초 1회: 편집기에서 setup() 실행 → 권한 승인 (트리거·비밀키 생성)
  */
@@ -18,6 +19,8 @@ const SHEETS = {
   '등록': ['키', '주문번호', '구분', '일자', '품번', '색상', '사이즈', '수량', 'CNY', '환율', '실판매금액', '배치', '등록일시', '등록자'],
   '내부구매': ['주문번호', '업로드ID', '등록자'],
   '업로드': ['업로드ID', '일시', '사용자', '종류', '파일명', '내용'],
+  '설정': ['키', '값', '수정일시', '수정자'],
+  '원가': ['품번', '원가', '복종명'],
   '로그': ['일시', '사용자', '작업', '내용'],
 };
 const TOKEN_DAYS = 7, LOCK_FAILS = 5, LOCK_MIN = 10, HASH_ROUNDS = 300;
@@ -26,7 +29,7 @@ const IMG_FOLDER = '상품기초정보_이미지포함';
 function setup() {
   const ss = SpreadsheetApp.getActive();
   // 19자리 주문번호·날짜 문자열이 숫자/날짜로 자동 변환되지 않도록 키 열은 텍스트 형식
-  const TEXT_COLS = { '주문': 'A:B', 'ERP': 'A:B', '환율': 'A:A', '등록': 'A:D', '내부구매': 'A:B', '업로드': 'A:A' };
+  const TEXT_COLS = { '주문': 'A:B', 'ERP': 'A:B', '환율': 'A:A', '등록': 'A:D', '내부구매': 'A:B', '업로드': 'A:A', '설정': 'A:A', '원가': 'A:A' };
   Object.keys(SHEETS).forEach(n => { let sh = ss.getSheetByName(n); if (!sh) sh = ss.insertSheet(n);
     if (TEXT_COLS[n]) sh.getRange(TEXT_COLS[n]).setNumberFormat('@');
     if (sh.getLastRow() === 0) sh.appendRow(SHEETS[n]); sh.setFrozenRows(1); });
@@ -60,6 +63,8 @@ function doPost(e) {
     if (u.권한 !== 'admin') return out_({ ok: false, error: '관리자 권한 필요' });
     if (a === 'users') return out_({ ok: true, users: users_().map(pub_) });
     if (a === 'setUser') return out_(withLock_(() => setUser_(req, u)));
+    if (a === 'setConfig') return out_(withLock_(() => setConfig_(req.key, req.value, u)));
+    if (a === 'setCosts') return out_(withLock_(() => setCosts_(req.rows, u)));
     if (a === 'cancelBatch') return out_(withLock_(() => cancelBatch_(req.batch, u)));
     return out_({ ok: false, error: '알 수 없는 작업' });
   } catch (x) { return out_({ ok: false, error: String(x.message || x) }); }
@@ -152,7 +157,9 @@ function data_(u) {
   const fx = {}; rows('환율').forEach(r => fx[r.날짜] = +r.환율);
   return { ok: true, user: pub_(u), orders: json('주문'), erp: json('ERP'), fx, fxAt: p.getProperty('FX_AT'),
     regs: rows('등록'), internal: [...new Set(rows('내부구매').map(r => String(r.주문번호)))],
-    uploads: rows('업로드').reverse() };
+    uploads: rows('업로드').reverse(),
+    config: Object.fromEntries(rows('설정').map(r => [r.키, JSON.parse(r.값 || 'null')])),
+    costs: sheet_('원가').getDataRange().getValues().slice(1).map(r => [String(r[0]), +r[1], String(r[2])]) };
 }
 const UPLOAD_KIND = { orders: ['주문', 'Tmall 주문', 3], erp: ['ERP', 'ERP 출고/반품', 3], internal: ['내부구매', '내부구매', 3] };
 function upload_(r, u) {
@@ -181,6 +188,20 @@ function deleteUpload_(id, u) {
     for (let e = d.length - 1; e >= 1; e--) { if (String(d[e][1]) !== id) continue; let s0 = e; while (s0 - 1 >= 1 && String(d[s0 - 1][1]) === id) s0--; sh.deleteRows(s0 + 1, e - s0 + 1); n += e - s0 + 1; e = s0; } });
   up.deleteRow(i + 1);
   log_(u.이메일, '업로드 삭제', `${v[i][3]} · ${v[i][4]} · ${n}행`); return { ok: true, removed: n };
+}
+const CONFIG_KEYS = ['목표', '비용'];
+function setConfig_(key, value, u) {
+  if (CONFIG_KEYS.indexOf(key) < 0) return { ok: false, error: '알 수 없는 설정' };
+  const sh = sheet_('설정'), v = sh.getDataRange().getValues(), i = v.findIndex((r, j) => j > 0 && r[0] === key), row = [key, JSON.stringify(value), new Date(), u.이메일];
+  if (i > 0) sh.getRange(i + 1, 1, 1, 4).setValues([row]); else sh.appendRow(row);
+  log_(u.이메일, '설정 변경', key); return { ok: true };
+}
+function setCosts_(list, u) {
+  if (!Array.isArray(list) || !list.length) return { ok: false, error: '원가 행이 없습니다' };
+  const rows = list.filter(r => r && r[0] && +r[1] > 0).map(r => [String(r[0]), +r[1], String(r[2] || '')]);
+  const sh = sheet_('원가'); if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 3).clearContent();
+  sh.getRange(2, 1, rows.length, 1).setNumberFormat('@'); sh.getRange(2, 1, rows.length, 3).setValues(rows);
+  log_(u.이메일, '원가 등록', rows.length + '개 품번'); return { ok: true, n: rows.length };
 }
 function register_(lines, u) {
   if (!Array.isArray(lines) || !lines.length) return { ok: false, error: '등록할 행이 없습니다' };

@@ -28,6 +28,9 @@ main>h2:first-child,main>.bar+h2{margin-top:8px}
 .kpi small{display:block;font-size:13px;color:var(--t2)}
 .kpi strong{display:block;margin:8px 0 4px;font-size:22px;font-weight:500;color:var(--t1);letter-spacing:-.01em}
 .kpi div:first-child strong{color:var(--blue)}
+.kpi div strong.w{margin:2px 0 4px;font-size:16px;color:var(--t2)}.kpi.k4{grid-template-columns:repeat(4,1fr)}.kpi.k5{grid-template-columns:repeat(5,1fr)}
+.s.file{display:inline-flex;align-items:center;height:32px;background:var(--card);color:var(--t1);border:1px solid var(--line2);border-radius:8px;padding:0 12px;font-size:13px;cursor:pointer}.s.file:hover{background:var(--raised)}
+.tgrid{display:grid;grid-template-columns:repeat(6,1fr);gap:8px 12px}.tgrid label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--t2)}.tgrid input{text-align:right;font-family:var(--mono)}.note{margin:10px 0 0;font-size:12px;color:var(--t3)}
 .kpi em{display:block;font-style:normal;font-size:12px;color:var(--t3);font-family:var(--mono);min-height:16px}
 .grid{display:grid;grid-template-columns:2fr 1fr;gap:12px;margin-top:12px}
 .top{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
@@ -85,7 +88,7 @@ td button.s{height:28px;font-size:12px;padding:0 10px}
 @media(prefers-reduced-motion:reduce){.sk{animation:none}}
 #zoom{position:fixed;inset:0;background:rgba(17,24,39,.5);display:none;align-items:center;justify-content:center;z-index:10;cursor:zoom-out}#zoom img{max-width:80vw;max-height:80vh;background:#fff;border-radius:12px}
 @media(max-width:1100px){.kpi{grid-template-columns:repeat(3,1fr)}.top{grid-template-columns:repeat(3,1fr)}}
-@media(max-width:900px){header{padding:0 16px;gap:16px;overflow-x:auto}main{padding:16px}.kpi{grid-template-columns:repeat(2,1fr)}.grid,.up{grid-template-columns:1fr}.top{grid-template-columns:repeat(2,1fr)}
+@media(max-width:900px){.kpi.k4,.kpi.k5{grid-template-columns:repeat(2,1fr)}.tgrid{grid-template-columns:repeat(3,1fr)}header{padding:0 16px;gap:16px;overflow-x:auto}main{padding:16px}.kpi{grid-template-columns:repeat(2,1fr)}.grid,.up{grid-template-columns:1fr}.top{grid-template-columns:repeat(2,1fr)}
   #auth{grid-template-columns:1fr}#auth .view{display:none}#auth .side{padding:40px 24px}}
 @media print{header nav,header .me,.bar,.noprint{display:none!important}header{position:static}.wrap{max-height:none;overflow:visible}body{background:#fff}}
 </style></head><body>
@@ -155,6 +158,7 @@ async function load() {
   const j = await api('data', {}, !S.user); S.user = j.user; S.orders = j.orders; S.erp = j.erp; S.fx = j.fx; S.fxAt = j.fxAt;
   S.regs = j.regs.map(r => ({...r, 주문번호: String(r.주문번호), 수량: +r.수량, CNY: +r.CNY, 환율: +r.환율, 실판매금액: +r.실판매금액}));
   S.internal = new Set(j.internal); S.uploads = j.uploads;
+  S.cfg = j.config || {}; S.cost = Object.fromEntries((j.costs || []).map(r => [r[0], r[1]])); S.sub = Object.fromEntries((j.costs || []).map(r => [r[0], r[2]]));
   S.orders.forEach(o => o.내부구매 = S.internal.has(o.주문번호));
   assignErpDates(S.orders, S.erp, S.regs);
   S.store = (S.erp.find(e => e.구분 === '출고') || {}).매장코드 || 'K2030';
@@ -164,7 +168,7 @@ async function start() {
   if (!S.user) skeleton();
   try { await load(); } catch (x) { return authView('login', S.token ? x.message : ''); }
   $('#auth').hidden = true; $('#app').hidden = false; $('#who').textContent = S.user.이름 + (S.user.권한 === 'admin' ? ' (관리자)' : '');
-  const tabs = [['report','실적 리포트'],['upload','업로드'],['register','판매등록'],['match','ERP 대조'],['orders','주문 리스트'],['ship','출고지시']].concat(S.user.권한 === 'admin' ? [['admin','관리']] : []);
+  const tabs = [['report','실적 리포트'],['target','목표 대비'],['upload','업로드'],['register','판매등록'],['match','ERP 대조'],['orders','주문 리스트'],['ship','출고지시']].concat(S.user.권한 === 'admin' ? [['admin','관리']] : []);
   $('#nav').innerHTML = tabs.map(([k, v]) => `<button data-t="${k}" class="${k === S.tab ? 'on' : ''}">${v}</button>`).join('');
   $('#nav').querySelectorAll('button').forEach(b => b.onclick = () => { S.tab = b.dataset.t; start2(); });
   start2();
@@ -177,48 +181,46 @@ function skeleton() {
   <div class="kpi">${`<div>${b('50%', 13)}${b('80%', 24)}${b('35%', 12)}</div>`.repeat(6)}</div>
   <div class="grid"><div class="card">${b('120px', 14)}${b('100%', 220)}</div><div class="card">${b('100px', 14)}${b('100%', 220)}</div></div>`;
 }
-function start2() { $('#nav').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t === S.tab)); ({report, upload, register, match, orders: orderList, ship, admin})[S.tab](); }
+function start2() { $('#nav').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t === S.tab)); ({report, target, upload, register, match, orders: orderList, ship, admin})[S.tab](); }
 
 /* ---------- 실적 리포트 ---------- */
 function report() {
   const paid = S.orders.filter(o => o.결제일), months = [...new Set(paid.map(o => o.결제일.slice(0,7)))].sort().reverse();
   const m = S.rMonth && months.includes(S.rMonth) ? S.rMonth : '';
-  const os = paid.filter(o => o.결제일.startsWith(m));
+  const all = paid.filter(o => o.결제일.startsWith(m)), inn = all.filter(o => o.내부구매), os = all.filter(o => !o.내부구매);
   const sum = (a, f) => a.reduce((s, o) => s + f(o), 0);
   const refunded = o => o.환불상태 === '환불완료' ? o.환불금액 : 0;
-  const total = sum(os, o => o.결제금액), inner = sum(os.filter(o => o.내부구매), o => o.결제금액), real = total - inner;
-  const realRef = sum(os.filter(o => !o.내부구매), refunded), net = real - realRef;
-  const regs = S.regs.filter(r => r.일자.startsWith(m)), regKrw = sum(regs, r => r.실판매금액);
+  const krw = (o, v) => Math.round(v * rateOn(S.fx, o.결제일)); // 결제일 CNH 매매기준율
+  const pay = sum(os, o => o.결제금액), payW = sum(os, o => krw(o, o.결제금액)), ref = sum(os, refunded), refW = sum(os, o => krw(o, refunded(o)));
+  const regs = S.regs.filter(r => r.일자.startsWith(m));
+  const card = (a, y, w, c) => `<div><small>${a}</small><strong>¥${fmt(y)}</strong><strong class="w">₩${fmt(w)}</strong><em>${c}</em></div>`;
   $('#main').innerHTML = `<div class="bar noprint">기간 <select id="rm"><option value="">전체 누적</option>${months.map(x => `<option ${x === m ? 'selected' : ''}>${x}</option>`).join('')}</select>
     <button class="s" onclick="print()">PDF 저장</button></div>
   <h2>판매 실적 요약${m ? ' · ' + m : ' · 누적'}</h2>
-  <div class="kpi">${[
-    ['결제금액', '¥' + fmt(total), fmt(os.length) + '건'],
-    ['실제매출', '¥' + fmt(real), fmt(os.length - os.filter(o => o.내부구매).length) + '건'],
-    ['내부구매', '¥' + fmt(inner), fmt(os.filter(o => o.내부구매).length) + '건'],
-    ['환불', '¥' + fmt(realRef), fmt(os.filter(o => !o.내부구매 && refunded(o)).length) + '건'],
-    ['순매출', '¥' + fmt(net), ''],
-    ['ERP 판매등록', '₩' + fmt(regKrw), fmt(sum(regs, r => r.수량)) + '개 (순)'],
-  ].map(([a,b,c]) => `<div><small>${a}</small><strong>${b}</strong><em>${c}</em></div>`).join('')}</div>
+  <div class="kpi k4">${card('결제금액', pay, payW, fmt(os.length) + '건')}${card('환불', ref, refW, fmt(os.filter(refunded).length) + '건')}${card('순매출', pay - ref, payW - refW, fmt(sum(os.filter(o => !refunded(o)), o => o.수량)) + '개')}${card('ERP 판매등록', sum(regs, r => r.CNY), sum(regs, r => r.실판매금액), fmt(sum(regs, r => r.수량)) + '개 (순)')}</div>
+  ${inn.length ? `<p class="note">※ 리뷰용 내부구매 ${fmt(sum(inn, o => o.수량))}개 · ¥${fmt(sum(inn, o => o.결제금액))} (₩${fmt(sum(inn, o => krw(o, o.결제금액)))}) 실적 제외</p>` : ''}
   <div class="grid" style="margin-top:12px">
     <div class="card"><h3>주간 결제금액 추이 (¥)</h3><div id="line"></div></div>
-    <div class="card"><h3>결제금액 구성비</h3><div id="pie"></div></div></div>
-  <h2>실제매출 판매수량 TOP5</h2><div class="top" id="top"></div>
+    <div class="card"><h3>복종별 결제금액 구성비</h3><div id="pie"></div></div></div>
+  <h2>판매수량 TOP5</h2><div class="top" id="top"></div>
   <h2>주간 실적</h2><div class="wrap"><table id="wk"></table></div>`;
   $('#rm').onchange = e => { S.rMonth = e.target.value; report(); };
   // 주간
-  const W = {}; os.forEach(o => { const k = weekOf(o.결제일), w = W[k] = W[k] || {주: k, 결제:0, 내부:0, 실제:0, 환불:0, 건:0};
-    w.결제 += o.결제금액; w.건++; if (o.내부구매) w.내부 += o.결제금액; else { w.실제 += o.결제금액; w.환불 += refunded(o); } });
+  const W = {}; os.forEach(o => { const k = weekOf(o.결제일), w = W[k] = W[k] || {주: k, 결제:0, 환불:0, 건:0};
+    w.결제 += o.결제금액; w.건++; w.환불 += refunded(o); });
   const wk = Object.values(W).sort((a,b) => a.주.localeCompare(b.주));
-  lineChart('#line', wk.map(w => w.주.slice(5)), [['실제매출', wk.map(w => w.실제), '#1F4E9C'], ['내부구매', wk.map(w => w.내부), '#a3abb8']]);
-  pieChart('#pie', [['실제매출', real, '#1F4E9C'], ['내부구매', inner, '#c9ced6']].filter(x => x[1] > 0));
-  $('#wk').innerHTML = '<tr><th>주(월~일)</th><th class=n>주문건수</th><th class=n>결제금액</th><th class=n>내부구매</th><th class=n>실제매출</th><th class=n>환불</th><th class=n>순매출</th></tr>' +
-    wk.slice().reverse().map(w => `<tr><td>${w.주} ~</td><td class=n>${w.건}</td><td class=n>${fmt(w.결제,2)}</td><td class=n>${fmt(w.내부,2)}</td><td class=n>${fmt(w.실제,2)}</td><td class=n>${fmt(w.환불,2)}</td><td class=n>${fmt(w.실제 - w.환불,2)}</td></tr>`).join('');
-  // TOP5 (실제매출, 환불완료 제외)
+  lineChart('#line', wk.map(w => w.주.slice(5)), [['결제금액', wk.map(w => w.결제), '#1F4E9C']]);
+  // 복종 = 상품기초정보 복종명, 없으면 품번 5~6번째 글자 (허브 기준)
+  const SUB = {BP: '백팩', CB: '크로스백', MB: '메신저백', PB: '파우치', TB: '토트백', EB: '에코백'}, C = ['#1F4E9C', '#4A78C2', '#86A7DB', '#B9CBEA', '#6B7A99', '#C9CED6'];
+  const cat = {}; os.forEach(o => { const k = S.sub[o.품번] || SUB[String(o.품번).slice(4, 6)] || '기타'; cat[k] = (cat[k] || 0) + o.결제금액; });
+  pieChart('#pie', Object.entries(cat).sort((a, b) => b[1] - a[1]).map(([k, v], i) => [k, v, C[i % C.length]]));
+  $('#wk').innerHTML = '<tr><th>주(월~일)</th><th class=n>주문건수</th><th class=n>결제금액</th><th class=n>환불</th><th class=n>순매출</th></tr>' +
+    wk.slice().reverse().map(w => `<tr><td>${w.주} ~</td><td class=n>${w.건}</td><td class=n>${fmt(w.결제,2)}</td><td class=n>${fmt(w.환불,2)}</td><td class=n>${fmt(w.결제 - w.환불,2)}</td></tr>`).join('');
+  // TOP5 (내부구매·환불완료 제외)
   const g = {}; os.filter(o => !o.내부구매 && o.결제일 && o.환불상태 !== '환불완료').forEach(o => { const x = g[o.품번] = g[o.품번] || {품번: o.품번, 상품명: o.상품명, 수량: 0, 금액: 0}; x.수량 += o.수량; x.금액 += o.결제금액; });
   const t = Object.values(g).sort((a,b) => b.수량 - a.수량 || b.금액 - a.금액).slice(0,5);
   $('#top').innerHTML = t.length ? t.map((x,i) => `<div class="card"><div class="img" data-c="${x.품번}">${x.품번}</div><div class="rk">TOP ${i+1}</div>
-    <b>${esc(x.상품명)}</b><div class="code">${x.품번}</div><div class="val"><span>${fmt(x.수량)}</span>개 · <span>¥${fmt(x.금액)}</span></div></div>`).join('') : '<div class="card">실제매출 없음</div>';
+    <b>${esc(x.상품명)}</b><div class="code">${x.품번}</div><div class="val"><span>${fmt(x.수량)}</span>개 · <span>¥${fmt(x.금액)}</span></div></div>`).join('') : '<div class="card">판매 없음</div>';
   loadImages(t.map(x => x.품번));
 }
 async function loadImages(codes) {
@@ -242,6 +244,29 @@ function pieChart(sel, d) {
     const p = d.length === 1 ? `<circle cx=${cx} cy=${cy} r=${r} fill="${c}"/>` : `<path d="M${cx},${cy} L${cx+r*Math.cos(a)},${cy+r*Math.sin(a)} A${r},${r} 0 ${L} 1 ${cx+r*Math.cos(b)},${cy+r*Math.sin(b)}Z" fill="${c}"/>`; a = b; return p; });
   $(sel).innerHTML = `<svg viewBox="0 0 340 200" width="100%">${arcs.join('')}<circle cx=${cx} cy=${cy} r=48 fill="#fff"/>
     ${d.map(([k,v,c],i) => `<rect x=196 y=${62+i*30} width=12 height=12 rx=2 fill="${c}"/><text class=lg x=214 y=${72+i*30}>${k} ${(v/tot*100).toFixed(1)}%</text><text x=214 y=${86+i*30}>¥${fmt(v)}</text>`).join('')}</svg>`;
+}
+
+/* ---------- 목표 대비 실적 ---------- */
+function target() {
+  const fee = S.cfg.비용, tg = S.cfg.목표 || {};
+  if (!fee || !Object.keys(tg).length) { $('#main').innerHTML = `<h2>목표 대비 실적</h2><div class="card">관리 탭에서 매출목표·비용률 등록 필요</div>`; return; }
+  const all = monthlyPerf(S.orders, S.fx, tg, fee, S.cost, today().slice(0, 7));
+  const years = [...new Set(all.map(r => r.월.slice(0, 4)))].sort().reverse(), y = years.includes(S.tYear) ? S.tYear : (years.includes(today().slice(0, 4)) ? today().slice(0, 4) : years[0]);
+  const rs = all.filter(r => r.월.startsWith(y)), live = rs.filter(r => r.손익 !== null);
+  const sum = (a, k) => a.reduce((s, r) => s + (r[k] || 0), 0), pct = v => v === null || !isFinite(v) || Math.abs(v) > 10 ? '-' : (v * 100).toFixed(1) + '%', won = v => (v < 0 ? '−₩' : '₩') + fmt(Math.abs(v));
+  const T = {목표: sum(rs, '목표'), 목표경과: sum(live, '목표'), 순매출: sum(rs, '순매출'), 결제: sum(rs, '결제'), 택가: sum(rs, '택가'), 손익: sum(live, '손익')};
+  const card = (a, b, c) => `<div><small>${a}</small><strong>${b}</strong><em>${c}</em></div>`;
+  const f = p => (p * 100).toFixed(p * 100 % 1 ? 1 : 0) + '%';
+  $('#main').innerHTML = `<div class="bar noprint">연도 <select id="ty">${years.map(x => `<option ${x === y ? 'selected' : ''}>${x}</option>`).join('')}</select><button class="s" onclick="print()">PDF 저장</button></div>
+  <h2>${y}년 목표 대비 실적</h2>
+  <div class="kpi k5">${card('연간 목표', '₩' + fmt(T.목표), '경과월 목표 ₩' + fmt(T.목표경과))}${card('순매출', '₩' + fmt(T.순매출), '')}${card('달성률', pct(T.목표경과 ? T.순매출 / T.목표경과 : null), '연간 ' + pct(T.목표 ? T.순매출 / T.목표 : null))}${card('택가 대비 할인율', pct(T.택가 ? 1 - T.결제 / T.택가 : null), '')}${card('예상 판매손익', won(T.손익), '손익률 ' + pct(T.순매출 ? T.손익 / T.순매출 : null))}</div>
+  <div class="card" style="margin-top:12px"><h3>월별 목표·순매출 (만원)</h3><div id="tl"></div></div>
+  <h2>월별 실적·예상 판매손익 (원)</h2><div class="wrap"><table><tr><th>월</th><th class=n>목표</th><th class=n>순매출</th><th class=n>달성률</th><th class=n>할인율</th><th class=n>플랫폼 ${f(fee.플랫폼)}</th><th class=n>알리페이 ${f(fee.알리페이)}</th><th class=n>TP 비용</th><th class=n>상품원가</th><th class=n>예상 판매손익</th><th class=n>손익률</th></tr>
+  ${rs.map(r => `<tr><td>${r.월}</td><td class=n>${fmt(r.목표)}</td><td class=n>${fmt(r.순매출)}</td><td class=n>${pct(r.달성률)}</td><td class=n>${pct(r.할인율)}</td>${r.손익 === null ? '<td colspan=6></td>' : `<td class=n>${fmt(r.플랫폼)}</td><td class=n>${fmt(r.알리페이)}</td><td class=n>${fmt(r.TP)}</td><td class=n>${fmt(r.원가)}</td><td class="n ${r.손익 < 0 ? 'ng' : ''}">${fmt(r.손익)}</td><td class=n>${pct(r.순매출 ? r.손익 / r.순매출 : null)}</td>`}</tr>`).join('')}
+  <tr><th>합계</th><th class=n>${fmt(T.목표)}</th><th class=n>${fmt(T.순매출)}</th><th class=n>${pct(T.목표경과 ? T.순매출 / T.목표경과 : null)}</th><th class=n>${pct(T.택가 ? 1 - T.결제 / T.택가 : null)}</th><th class=n>${fmt(sum(live, '플랫폼'))}</th><th class=n>${fmt(sum(live, '알리페이'))}</th><th class=n>${fmt(sum(live, 'TP'))}</th><th class=n>${fmt(sum(live, '원가'))}</th><th class=n>${fmt(T.손익)}</th><th class=n>${pct(T.순매출 ? T.손익 / T.순매출 : null)}</th></tr></table></div>`;
+  $('#ty').onchange = e => { S.tYear = e.target.value; target(); };
+  const mil = v => Math.round(v / 1e4);
+  lineChart('#tl', rs.map(r => r.월.slice(5) + '월'), [['목표', rs.map(r => mil(r.목표)), '#a3abb8'], ['순매출', rs.map(r => mil(r.순매출)), '#1F4E9C']]);
 }
 
 /* ---------- 업로드 ---------- */
@@ -401,7 +426,7 @@ function orderList() {
 
 /* ---------- 관리 ---------- */
 async function admin() {
-  $('#main').innerHTML = '<h2>사용자</h2><div class="wrap"><table id="ut"></table></div>';
+  $('#main').innerHTML = '<h2>사용자</h2><div class="wrap"><table id="ut"></table></div><div id="cfg"></div>'; settings();
   try {
     const draw = list => { $('#ut').innerHTML = '<tr><th>이름</th><th>이메일</th><th>상태</th><th>권한</th><th>가입일</th><th></th></tr>' + list.map(u => `<tr><td>${esc(u.이름)}</td><td>${esc(u.이메일)}</td>
       <td class="${u.상태 === '대기' ? 'am' : u.상태 === '승인' ? 'ok' : 'ng'}">${u.상태}</td><td>${u.권한}</td><td>${esc(String(u.가입일).slice(0,10))}</td>
@@ -409,6 +434,55 @@ async function admin() {
       $('#ut').querySelectorAll('button').forEach(b => b.onclick = async () => { try { draw((await api('setUser', {email: b.dataset.e, 상태: b.dataset.s, 권한: b.dataset.r})).users); } catch (x) { alert(x.message); } }); };
     draw((await api('users')).users);
   } catch (x) { $('#main').innerHTML += `<div class="ng">${esc(x.message)}</div>`; }
+}
+
+// 관리: 매출목표·비용률·상품원가 (공개 저장소에 두지 않고 서버 시트에 저장)
+function settings() {
+  const tg = {...(S.cfg.목표 || {})}, fee = S.cfg.비용 || {}, now = today().slice(0, 7);
+  const months = [...new Set([...Object.keys(tg), now])].sort();
+  const sold = [...new Set(S.orders.filter(o => o.결제일 && !o.내부구매).map(o => o.품번))], noCost = sold.filter(p => !S.cost[p]);
+  $('#cfg').innerHTML = `<h2>매출목표 (원)</h2><div class="bar"><label class="s file">사업계획 엑셀에서 불러오기<input type="file" id="tplan" accept=".xlsx" hidden></label>
+      <input id="tm" type="month" value="${now}"><button class="s" id="tadd">월 추가</button><button class="p" id="tsave">목표 저장</button></div>
+    <div class="tgrid">${months.map(m => `<label>${m}<input data-m="${m}" inputmode="numeric" value="${tg[m] ? fmt(tg[m]) : ''}"></label>`).join('')}</div>
+    <h2>비용률</h2><div class="bar">
+      <label>플랫폼 수수료 % <input id="f1" size="5" value="${fee.플랫폼 != null ? +(fee.플랫폼 * 100).toFixed(2) : ''}"></label>
+      <label>알리페이 수수료 % <input id="f2" size="5" value="${fee.알리페이 != null ? +(fee.알리페이 * 100).toFixed(2) : ''}"></label>
+      <label>TP 고정비 원/월 <input id="f3" size="12" value="${fee.TP고정 != null ? fmt(fee.TP고정) : ''}"></label>
+      <label>TP 매출 연동 % <input id="f4" size="5" value="${fee.TP율 != null ? +(fee.TP율 * 100).toFixed(2) : ''}"></label>
+      <button class="p" id="fsave">비용률 저장</button></div>
+    <h2>상품원가</h2><div class="bar"><label class="s file">상품기초정보 엑셀 올리기<input type="file" id="cup" accept=".xlsx" hidden></label>
+      <span>등록 ${fmt(Object.keys(S.cost).length)}개 품번${noCost.length ? ` · 원가 없는 판매 품번 ${noCost.length}개: ${noCost.map(esc).join(', ')}` : ''}</span></div>
+    <div class="msg" id="cm"></div>`;
+  const say = (t, bad) => { $('#cm').textContent = t; $('#cm').className = 'msg ' + (bad ? 'ng' : 'ok'); };
+  const keep = () => $('#cfg').querySelectorAll('[data-m]').forEach(i => { const v = +i.value.replace(/[^\d]/g, ''); if (v) tg[i.dataset.m] = v; else delete tg[i.dataset.m]; });
+  const redraw = () => { S.cfg.목표 = tg; settings(); };
+  $('#tadd').onclick = () => { keep(); if ($('#tm').value) tg[$('#tm').value] = tg[$('#tm').value] || 0; redraw(); };
+  $('#tsave').onclick = async () => { keep(); try { await api('setConfig', {key: '목표', value: tg}); S.cfg.목표 = tg; settings(); say('목표 저장 완료'); } catch (x) { say(x.message, 1); } };
+  $('#fsave').onclick = async () => {
+    const n = id => +$(id).value.replace(/[^\d.]/g, ''), v = {플랫폼: n('#f1') / 100, 알리페이: n('#f2') / 100, TP고정: n('#f3'), TP율: n('#f4') / 100};
+    if ([v.플랫폼, v.알리페이, v.TP율].some(x => !(x >= 0 && x < 1)) || !(v.TP고정 >= 0)) return say('비용률을 확인해 주세요', 1);
+    try { await api('setConfig', {key: '비용', value: v}); S.cfg.비용 = v; settings(); say('비용률 저장 완료'); } catch (x) { say(x.message, 1); } };
+  // 사업계획 '2.매출~수수료' 시트의 온라인(수출) 행 → 월별 목표
+  $('#tplan').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    try { keep(); const wb = XLSX.read(await f.arrayBuffer(), {type: 'array'}), ws = wb.Sheets['2.매출~수수료'];
+      if (!ws) throw new Error("'2.매출~수수료' 시트 없음");
+      const a = XLSX.utils.sheet_to_json(ws, {header: 1, defval: ''}), h = a.findIndex(r => r.some(v => String(v).trim() === '1월'));
+      const yr = (a.slice(0, h + 1).flat().map(v => String(v).match(/^(\d{4})년$/)).find(Boolean) || [])[1];
+      const row = a.find(r => r.some(v => String(v).trim() === '온라인(수출)'));
+      if (h < 0 || !yr || !row) throw new Error('월 머리글·연도·온라인(수출) 행을 찾지 못함');
+      let n = 0; for (let m = 1; m <= 12; m++) { const c = a[h].findIndex(v => String(v).trim() === m + '월'); const v = Math.round(+row[c] || 0); if (c >= 0 && v) { tg[`${yr}-${String(m).padStart(2, '0')}`] = v; n++; } }
+      redraw(); say(`${yr}년 ${n}개월 불러옴 · 합계 ₩${fmt(Object.entries(tg).filter(([k]) => k.startsWith(yr)).reduce((s, [, v]) => s + v, 0))} · 저장 버튼을 눌러야 반영`);
+    } catch (x) { say(x.message, 1); } };
+  // 상품기초정보 '복종별 판매현황' 시트: 품번 · 복종명 · 사후원가(V+)
+  $('#cup').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    try { const wb = XLSX.read(await f.arrayBuffer(), {type: 'array'}), ws = wb.Sheets['복종별 판매현황'] || wb.Sheets[wb.SheetNames[0]];
+      const a = XLSX.utils.sheet_to_json(ws, {header: 1, defval: ''}), h = a.findIndex(r => r.includes('품번') && r.includes('사후원가(V+)'));
+      if (h < 0) throw new Error('품번·사후원가(V+) 머리글을 찾지 못함');
+      const c = k => a[h].indexOf(k), m = new Map();
+      a.slice(h + 1).forEach(r => { const p = String(r[c('품번')]).trim(), v = +r[c('사후원가(V+)')]; if (p && v > 0 && !m.has(p)) m.set(p, [p, v, String(r[c('복종명')] || '')]); });
+      if (!m.size) throw new Error('원가 행이 없음');
+      const j = await api('setCosts', {rows: [...m.values()]}); await load(); settings(); say(`상품원가 ${fmt(j.n)}개 품번 저장`);
+    } catch (x) { say(x.message, 1); } };
 }
 
 start();
