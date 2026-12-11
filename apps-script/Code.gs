@@ -245,6 +245,8 @@ function ingest_(r) {
     const sh = sheet_('광고비'), r0 = sh.getLastRow() + 1;
     sh.getRange(r0, 1, rows.length, 2).setNumberFormat('@'); sh.getRange(r0, 1, rows.length, rows[0].length).setValues(rows);
   }
+  // 판매내역: refineTmall 결과를 사이트 업로드와 같은 주문 시트에 누적 (주문번호 기준 최신 행 사용)
+  if (r.kind === 'sales') { const u = upload_({ kind: 'orders', rows: r.rows, file: r.file, summary: `${r.period || ''} · ${(r.rows || []).length}건` }, { 이메일: '자동 수집' }); if (!u.ok) return u; }
   const s = sheet_('수집'), mon = String(r.period || '').slice(0, 7);
   // 같은 종류·같은 월의 이전 캡처는 새 캡처로 교체 (행 삭제 + 드라이브 파일 휴지통)
   if (/^\d{4}-\d{2}$/.test(mon)) s.getDataRange().getValues().map((v, i) => [v, i + 1]).slice(1).reverse()

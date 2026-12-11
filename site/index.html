@@ -117,6 +117,9 @@ button.p{border-radius:999px;background:var(--blue);font-weight:600;letter-spaci
 button.s,.s.file{border:0;border-radius:999px;background:#F4F4F8;font-weight:600;padding:0 16px}button.s:hover,.s.file:hover{background:#ECECF2}
 .up label{border-radius:12px;border-color:var(--line2)}.up label:hover{border-color:var(--blue);background:var(--raised)}
 .pend{border-color:var(--blue);border-radius:12px}
+nav .ng{padding:18px 28px 6px;font-size:12px;font-weight:700;letter-spacing:.04em;color:var(--t3)}nav .ng:first-child{padding-top:0}
+nav button{padding-left:40px;height:38px}nav button.top{padding-left:28px;margin-top:18px;font-size:12px;font-weight:700;color:var(--t3)}nav button.top.on,nav button.top:hover{color:var(--blue)}
+@media(max-width:900px){nav .ng{display:none}nav button,nav button.top{padding:0 10px;margin:0;font-size:14px}}
 .top .img,.shots .img{border-radius:8px}.sk{border-radius:6px}#zoom img{border-radius:12px}
 #auth .view{background:var(--bg)}#auth h3{color:var(--blue)}#auth a:hover{color:var(--blue)}
 .ledger{border-radius:12px}.ledger footer{background:var(--raised)}
@@ -197,8 +200,9 @@ async function start() {
   if (!S.user) skeleton();
   try { await load(); } catch (x) { return authView('login', S.token ? x.message : ''); }
   $('#auth').hidden = true; $('#app').hidden = false; $('#who').textContent = S.user.이름 + (S.user.권한 === 'admin' ? ' (관리자)' : '');
-  const tabs = [['report','실적 리포트'],['target','목표 대비'],['cost','비용·정산'],['upload','업로드'],['register','판매등록'],['match','ERP 대조'],['orders','주문 리스트'],['ship','출고지시']].concat(S.user.권한 === 'admin' ? [['admin','관리']] : []);
-  $('#nav').innerHTML = tabs.map(([k, v]) => `<button data-t="${k}" class="${k === S.tab ? 'on' : ''}">${v}</button>`).join('');
+  const groups = [['현황', [['report','실적 리포트'],['target','목표 대비'],['cost','비용']]], ['등록·추출', [['ship','출고지시'],['upload','주문·출고'],['register','판매등록(ERP)'],['orders','주문리스트']]]];
+  $('#nav').innerHTML = groups.map(([g, t]) => `<div class="ng">${g}</div>` + t.map(([k, v]) => `<button data-t="${k}" class="${k === S.tab ? 'on' : ''}">${v}</button>`).join('')).join('')
+    + (S.user.권한 === 'admin' ? `<button data-t="admin" class="top ${S.tab === 'admin' ? 'on' : ''}">관리자</button>` : '');
   $('#nav').querySelectorAll('button').forEach(b => b.onclick = () => { S.tab = b.dataset.t; start2(); });
   start2();
 }
