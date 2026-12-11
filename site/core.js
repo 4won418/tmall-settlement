@@ -163,4 +163,18 @@ function monthlyPerf(orders, rates, targets, fee, cost, upto) {
   });
 }
 
-if (typeof module !== 'undefined') module.exports = {monthlyPerf, resolveInternal, isShipped, assignErpDates, pendingLines, toErpRow, mergeOrders, weekOf, parseRates, rateOn, ERP_COLS, refineTmall, parseErp, matchErp, ymd};
+// 주간(월~일) 목표·순매출: 월 목표를 그 달 일수로 나눠 날짜별 목표를 만들고 주 단위로 합침 · from~to 날짜만 포함
+function weeklyPerf(orders, rates, targets, from, to) {
+  const W = {}, get = k => W[k] = W[k] || {주: k, 목표: 0, 순매출: 0};
+  for (let d = new Date(from + 'T00:00:00'); ymd(d) <= to; d.setDate(d.getDate() + 1)) {
+    const t = +(targets || {})[ymd(d).slice(0, 7)] || 0, days = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+    get(weekOf(ymd(d))).목표 += t / days;
+  }
+  orders.filter(o => o.결제일 >= from && o.결제일 <= to && !o.내부구매).forEach(o => {
+    const r = rateOn(rates, o.결제일), ref = o.환불상태 === '환불완료' ? o.환불금액 : 0;
+    get(weekOf(o.결제일)).순매출 += Math.round(o.결제금액 * r) - Math.round(ref * r);
+  });
+  return Object.values(W).sort((a, b) => a.주.localeCompare(b.주)).map(w => ({...w, 목표: Math.round(w.목표), 달성률: w.목표 ? w.순매출 / Math.round(w.목표) : null}));
+}
+
+if (typeof module !== 'undefined') module.exports = {weeklyPerf, monthlyPerf, resolveInternal, isShipped, assignErpDates, pendingLines, toErpRow, mergeOrders, weekOf, parseRates, rateOn, ERP_COLS, refineTmall, parseErp, matchErp, ymd};
