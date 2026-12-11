@@ -245,7 +245,12 @@ function ingest_(r) {
     const sh = sheet_('광고비'), r0 = sh.getLastRow() + 1;
     sh.getRange(r0, 1, rows.length, 2).setNumberFormat('@'); sh.getRange(r0, 1, rows.length, rows[0].length).setValues(rows);
   }
-  const s = sheet_('수집'), r1 = s.getLastRow() + 1; s.getRange(r1, 1).setNumberFormat('@');
+  const s = sheet_('수집'), mon = String(r.period || '').slice(0, 7);
+  // 같은 종류·같은 월의 이전 캡처는 새 캡처로 교체 (행 삭제 + 드라이브 파일 휴지통)
+  if (/^\d{4}-\d{2}$/.test(mon)) s.getDataRange().getValues().map((v, i) => [v, i + 1]).slice(1).reverse()
+    .filter(([v]) => v[2] === INGEST_KIND[r.kind] && String(v[3]).slice(0, 7) === mon)
+    .forEach(([v, n]) => { [].concat(JSON.parse(v[5] || '[]')).forEach(f => { try { DriveApp.getFileById(f).setTrashed(true); } catch (e) {} }); s.deleteRow(n); });
+  const r1 = s.getLastRow() + 1; s.getRange(r1, 1).setNumberFormat('@');
   s.getRange(r1, 1, 1, 6).setValues([[id, new Date(), INGEST_KIND[r.kind], String(r.period || ''), JSON.stringify(r.summary || {}), JSON.stringify(files)]]);
   log_('자동 수집', INGEST_KIND[r.kind], `${r.period || ''} · 캡처 ${files.length}장`); return { ok: true, id, files: files.length };
 }
@@ -295,4 +300,9 @@ function sheet_(n) { const ss = SpreadsheetApp.getActive(); let sh = ss.getSheet
 function out_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function withLock_(fn) { const l = LockService.getScriptLock(); l.waitLock(20000); try { return fn(); } finally { l.releaseLock(); } }
 function log_(who, what, detail) { sheet_('로그').appendRow([new Date(), who, what, detail]); }
-function fmt_(d, dateOnly) { return Utilities.formatDate(d, 'Asia/Seoul', dateOnly ? 'yyyy-MM-dd' : 'yyyy-MM-dd HH:mm'); }
+// 이 시트에서 읽은 일시는 시트 시간대(America/Los_Angeles)의 벽시계 값을 UTC로 읽은 값 → 시트 시간대 오프셋만큼 되돌림 (2026-12-11 실측: 15:45 기록 → 07:45로 읽힘)
+let tzFix_;
+function fmt_(d, dateOnly) {
+  if (tzFix_ == null) { const z = Utilities.formatDate(d, SpreadsheetApp.getActive().getSpreadsheetTimeZone(), 'Z'); tzFix_ = -(z[0] === '-' ? -1 : 1) * (+z.slice(1, 3) * 60 + +z.slice(3)) * 6e4; }
+  return dateOnly ? Utilities.formatDate(d, 'Asia/Seoul', 'yyyy-MM-dd') : Utilities.formatDate(new Date(d.getTime() + tzFix_), 'Asia/Seoul', 'yyyy-MM-dd HH:mm');
+}
