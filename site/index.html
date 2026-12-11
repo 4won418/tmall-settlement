@@ -260,7 +260,7 @@ function pieChart(sel, d) {
 function target() {
   const fee = S.cfg.비용, tg = S.cfg.목표 || {};
   if (!fee || !Object.keys(tg).length) { $('#main').innerHTML = `<h2>목표 대비 실적</h2><div class="card">관리 탭에서 매출목표·비용률 등록 필요</div>`; return; }
-  const all = monthlyPerf(S.orders, S.fx, tg, fee, S.cost, today().slice(0, 7));
+  const all = monthlyPerf(S.orders, S.fx, tg, fee, S.cost, today().slice(0, 7), S.ads);
   const years = [...new Set(all.map(r => r.월.slice(0, 4)))].sort().reverse(), y = years.includes(S.tYear) ? S.tYear : (years.includes(today().slice(0, 4)) ? today().slice(0, 4) : years[0]);
   const rs = all.filter(r => r.월.startsWith(y)), live = rs.filter(r => r.손익 !== null);
   const sum = (a, k) => a.reduce((s, r) => s + (r[k] || 0), 0), pct = v => v === null || !isFinite(v) || Math.abs(v) > 10 ? '-' : (v * 100).toFixed(1) + '%', won = v => (v < 0 ? '−₩' : '₩') + fmt(Math.abs(v));
@@ -268,14 +268,13 @@ function target() {
   const card = (a, b, c) => `<div><small>${a}</small><strong>${b}</strong><em>${c}</em></div>`;
   const now = today().slice(0, 7), months = rs.map(r => r.월), m = months.includes(S.tMonth) ? S.tMonth : (months.includes(now) ? now : months[months.length - 1]), C = rs.find(r => r.월 === m), M = +m.slice(5) + '월';
   const upto = rs.filter(r => r.월 <= m), cumT = sum(upto, '목표'), cumS = sum(upto, '순매출');
-  const f = p => (p * 100).toFixed(p * 100 % 1 ? 1 : 0) + '%';
   $('#main').innerHTML = `<div class="bar noprint">연도 <select id="ty">${years.map(x => `<option ${x === y ? 'selected' : ''}>${x}</option>`).join('')}</select> 월 <select id="tm">${months.map(x => `<option value="${x}" ${x === m ? 'selected' : ''}>${+x.slice(5)}월</option>`).join('')}</select><button class="s" onclick="print()">PDF 저장</button></div>
   <h2>${y}년 목표 대비 실적</h2>
   <div class="kpi k8">${card('연간 목표', '₩' + fmt(T.목표), '')}${card('순매출(연간)', '₩' + fmt(T.순매출), '')}${card('달성률(연간)', pct(T.목표 ? T.순매출 / T.목표 : null), '')}${card(`${M} 목표`, '₩' + fmt(C.목표), '')}${card(`순매출(${M})`, '₩' + fmt(C.순매출), '')}${card(`달성률(${M})`, pct(C.목표 ? C.순매출 / C.목표 : null), '')}${card('택가 대비 할인율', pct(T.택가 ? 1 - T.결제 / T.택가 : null), '연간')}${card(`예상 판매손익(${M})`, C.손익 === null ? '-' : won(C.손익), '손익률 ' + pct(C.순매출 && C.손익 !== null ? C.손익 / C.순매출 : null))}</div>
   <div class="grid g12"><div class="card"><h3>누계 목표·실적 (만원) · ${M}까지</h3><div id="tc"></div></div><div class="card"><h3>주간 목표·순매출 (만원) · 달성률</h3><div id="tl"></div></div></div>
-  <h2>월별 실적·예상 판매손익 (원)</h2><div class="wrap"><table><tr><th>월</th><th class=n>목표</th><th class=n>순매출</th><th class=n>달성률</th><th class=n>할인율</th><th class=n>플랫폼 ${f(fee.플랫폼)}</th><th class=n>알리페이 ${f(fee.알리페이)}</th><th class=n>TP 비용</th><th class=n>상품원가</th><th class=n>예상 판매손익</th><th class=n>손익률</th></tr>
-  ${rs.map(r => `<tr><td>${r.월}</td><td class=n>${fmt(r.목표)}</td><td class=n>${fmt(r.순매출)}</td><td class=n>${pct(r.달성률)}</td><td class=n>${pct(r.할인율)}</td>${r.손익 === null ? '<td colspan=6></td>' : `<td class=n>${fmt(r.플랫폼)}</td><td class=n>${fmt(r.알리페이)}</td><td class=n>${fmt(r.TP)}</td><td class=n>${fmt(r.원가)}</td><td class="n ${r.손익 < 0 ? 'ng' : ''}">${fmt(r.손익)}</td><td class=n>${pct(r.순매출 ? r.손익 / r.순매출 : null)}</td>`}</tr>`).join('')}
-  <tr><th>합계</th><th class=n>${fmt(T.목표)}</th><th class=n>${fmt(T.순매출)}</th><th class=n>${pct(T.목표경과 ? T.순매출 / T.목표경과 : null)}</th><th class=n>${pct(T.택가 ? 1 - T.결제 / T.택가 : null)}</th><th class=n>${fmt(sum(live, '플랫폼'))}</th><th class=n>${fmt(sum(live, '알리페이'))}</th><th class=n>${fmt(sum(live, 'TP'))}</th><th class=n>${fmt(sum(live, '원가'))}</th><th class=n>${fmt(T.손익)}</th><th class=n>${pct(T.순매출 ? T.손익 / T.순매출 : null)}</th></tr></table></div>`;
+  <h2>월별 실적·예상 판매손익 (원)</h2><div class="wrap"><table><tr><th>월</th><th class=n>목표</th><th class=n>순매출</th><th class=n>달성률</th><th class=n>할인율</th><th class=n>TP 비용</th><th class=n>마케팅비</th><th class=n>상품원가</th><th class=n>예상 판매손익</th><th class=n>손익률</th></tr>
+  ${rs.map(r => `<tr><td>${r.월}</td><td class=n>${fmt(r.목표)}</td><td class=n>${fmt(r.순매출)}</td><td class=n>${pct(r.달성률)}</td><td class=n>${pct(r.할인율)}</td>${r.손익 === null ? '<td colspan=5></td>' : `<td class=n>${fmt(r.TP)}</td><td class=n>${fmt(r.마케팅)}</td><td class=n>${fmt(r.원가)}</td><td class="n ${r.손익 < 0 ? 'ng' : ''}">${fmt(r.손익)}</td><td class=n>${pct(r.순매출 ? r.손익 / r.순매출 : null)}</td>`}</tr>`).join('')}
+  <tr><th>합계</th><th class=n>${fmt(T.목표)}</th><th class=n>${fmt(T.순매출)}</th><th class=n>${pct(T.목표경과 ? T.순매출 / T.목표경과 : null)}</th><th class=n>${pct(T.택가 ? 1 - T.결제 / T.택가 : null)}</th><th class=n>${fmt(sum(live, 'TP'))}</th><th class=n>${fmt(sum(live, '마케팅'))}</th><th class=n>${fmt(sum(live, '원가'))}</th><th class=n>${fmt(T.손익)}</th><th class=n>${pct(T.순매출 ? T.손익 / T.순매출 : null)}</th></tr></table></div>`;
   $('#ty').onchange = e => { S.tYear = e.target.value; S.tMonth = null; target(); };
   $('#tm').onchange = e => { S.tMonth = e.target.value; target(); };
   const mil = v => Math.round(v / 1e4);
@@ -488,10 +487,10 @@ function settings() {
       <input id="tm" type="month" value="${now}"><button class="s" id="tadd">월 추가</button><button class="p" id="tsave">목표 저장</button></div>
     <div class="tgrid">${months.map(m => `<label>${m}<input data-m="${m}" inputmode="numeric" value="${tg[m] ? fmt(tg[m]) : ''}"></label>`).join('')}</div>
     <h2>비용률</h2><div class="bar">
-      <label>플랫폼 수수료 % <input id="f1" size="5" value="${fee.플랫폼 != null ? +(fee.플랫폼 * 100).toFixed(2) : ''}"></label>
-      <label>알리페이 수수료 % <input id="f2" size="5" value="${fee.알리페이 != null ? +(fee.알리페이 * 100).toFixed(2) : ''}"></label>
+      <label>플랫폼·알리페이 수수료 % <input id="f1" size="5" value="${fee.수수료 != null ? +(fee.수수료 * 100).toFixed(2) : fee.플랫폼 != null ? +((fee.플랫폼 + (fee.알리페이 || 0)) * 100).toFixed(2) : ''}"></label>
       <label>TP 고정비 원/월 <input id="f3" size="12" value="${fee.TP고정 != null ? fmt(fee.TP고정) : ''}"></label>
       <label>TP 매출 연동 % <input id="f4" size="5" value="${fee.TP율 != null ? +(fee.TP율 * 100).toFixed(2) : ''}"></label>
+      <label>TP 고정비 월별 예외 (월=원) <input id="f5" size="24" placeholder="2026-11=0" value="${Object.entries(fee.TP고정월 || {}).map(([k, v]) => k + '=' + v).join(', ')}"></label>
       <button class="p" id="fsave">비용률 저장</button></div>
     <h2>상품원가</h2><div class="bar"><label class="s file">상품기초정보 엑셀 올리기<input type="file" id="cup" accept=".xlsx" hidden></label>
       <span>등록 ${fmt(Object.keys(S.cost).length)}개 품번${noCost.length ? ` · 원가 없는 판매 품번 ${noCost.length}개: ${noCost.map(esc).join(', ')}` : ''}</span></div>
@@ -506,8 +505,12 @@ function settings() {
   $('#tadd').onclick = () => { keep(); if ($('#tm').value) tg[$('#tm').value] = tg[$('#tm').value] || 0; redraw(); };
   $('#tsave').onclick = async () => { keep(); try { await api('setConfig', {key: '목표', value: tg}); S.cfg.목표 = tg; settings(); say('목표 저장 완료'); } catch (x) { say(x.message, 1); } };
   $('#fsave').onclick = async () => {
-    const n = id => +$(id).value.replace(/[^\d.]/g, ''), v = {플랫폼: n('#f1') / 100, 알리페이: n('#f2') / 100, TP고정: n('#f3'), TP율: n('#f4') / 100};
-    if ([v.플랫폼, v.알리페이, v.TP율].some(x => !(x >= 0 && x < 1)) || !(v.TP고정 >= 0)) return say('비용률을 확인해 주세요', 1);
+    const n = id => +$(id).value.replace(/[^\d.]/g, ''), v = {수수료: n('#f1') / 100, TP고정: n('#f3'), TP율: n('#f4') / 100, TP고정월: {}};
+    // "2026-11=5,000,000, 2027-01=0" 처럼 금액에 쉼표가 있어도 월=금액 쌍만 읽고, 남는 글자가 있으면 형식 오류
+    const ex = $('#f5').value;
+    if (ex.replace(/(\d{4}-\d{2})\s*=\s*(\d[\d,]*)/g, '').replace(/[\s,]/g, '')) return say('TP 예외는 2026-11=1000000 형식으로 입력해 주세요', 1);
+    for (const [, k, w] of ex.matchAll(/(\d{4}-\d{2})\s*=\s*(\d[\d,]*)/g)) v.TP고정월[k] = +w.replace(/,/g, '');
+    if ([v.수수료, v.TP율].some(x => !(x >= 0 && x < 1)) || !(v.TP고정 >= 0)) return say('비용률을 확인해 주세요', 1);
     try { await api('setConfig', {key: '비용', value: v}); S.cfg.비용 = v; settings(); say('비용률 저장 완료'); } catch (x) { say(x.message, 1); } };
   // 사업계획 '2.매출~수수료' 시트의 온라인(수출) 행 → 월별 목표
   $('#tplan').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return;
