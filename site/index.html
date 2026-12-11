@@ -58,6 +58,7 @@ td button.s{height:28px;font-size:12px;padding:0 10px}
 .up label{display:block;background:var(--card);border:1px dashed var(--line2);border-radius:12px;padding:20px;cursor:pointer;transition:border-color .15s var(--ease),background-color .15s var(--ease)}
 .up label:hover{border-color:var(--blue);background:#fbfcfe}
 .up b{display:block;font-weight:600;color:var(--t1);margin-bottom:4px}.up span{color:var(--t3);font-size:13px}.up input{display:none}
+.pend{display:flex;gap:12px;align-items:center;margin-top:12px;padding:14px 20px;background:var(--card);border:1px solid var(--blue);border-radius:12px;font-size:13px;color:var(--t2)}.pend span{flex:1}.pend b{color:var(--t1)}
 .msg{margin-top:12px;font-size:13px;min-height:20px}
 #busy{position:fixed;inset:0;background:rgba(245,246,248,.6);display:none;align-items:center;justify-content:center;font-weight:500;color:var(--blue);z-index:9}
 #auth{min-height:100vh;display:grid;grid-template-columns:minmax(400px,1fr) 1.2fr;background:var(--card)}
@@ -78,6 +79,10 @@ td button.s{height:28px;font-size:12px;padding:0 10px}
 .ledger .neg b{color:var(--ng)}
 .ledger footer{display:flex;justify-content:space-between;padding:16px 20px;background:#f8f9fb;border-top:1px solid var(--line);font-size:13px;color:var(--t2)}.ledger footer b{font:500 16px var(--mono);color:var(--blue)}
 .card svg text{font-size:11px;fill:var(--t3);font-family:var(--mono)}.card svg text.v{fill:var(--t1);font-weight:500}.card svg text.lg{font-family:inherit;font-size:12px;fill:var(--t1)}
+.sk{display:block;background:linear-gradient(90deg,#eef0f3 30%,#f7f8fa 50%,#eef0f3 70%);background-size:300% 100%;border-radius:6px;animation:sk 1.6s ease-in-out infinite}
+.kpi div .sk+.sk{margin-top:10px}.card .sk+.sk{margin-top:14px}
+@keyframes sk{from{background-position:100% 0}to{background-position:0 0}}
+@media(prefers-reduced-motion:reduce){.sk{animation:none}}
 #zoom{position:fixed;inset:0;background:rgba(17,24,39,.5);display:none;align-items:center;justify-content:center;z-index:10;cursor:zoom-out}#zoom img{max-width:80vw;max-height:80vh;background:#fff;border-radius:12px}
 @media(max-width:1100px){.kpi{grid-template-columns:repeat(3,1fr)}.top{grid-template-columns:repeat(3,1fr)}}
 @media(max-width:900px){header{padding:0 16px;gap:16px;overflow-x:auto}main{padding:16px}.kpi{grid-template-columns:repeat(2,1fr)}.grid,.up{grid-template-columns:1fr}.top{grid-template-columns:repeat(2,1fr)}
@@ -107,9 +112,9 @@ const fmt = (n, d=0) => Number(n || 0).toLocaleString('ko-KR', {minimumFractionD
 const today = () => ymd(new Date());
 const S = {token: localStorage.getItem('tmallToken') || '', user: null, tab: 'report', img: {}};
 
-async function api(action, body = {}) {
+async function api(action, body = {}, quiet) {
   if (!TMALL_CFG.endpoint) throw new Error('서버 주소 미설정 (config.js)');
-  $('#busy').style.display = 'flex';
+  if (!quiet) $('#busy').style.display = 'flex';
   try {
     const r = await fetch(TMALL_CFG.endpoint, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify({action, token: S.token, ...body})});
     const j = await r.json();
@@ -147,21 +152,30 @@ $('#zoom').onclick = () => $('#zoom').style.display = 'none';
 
 /* ---------- 데이터 ---------- */
 async function load() {
-  const j = await api('data'); S.user = j.user; S.orders = j.orders; S.erp = j.erp; S.fx = j.fx; S.fxAt = j.fxAt;
+  const j = await api('data', {}, !S.user); S.user = j.user; S.orders = j.orders; S.erp = j.erp; S.fx = j.fx; S.fxAt = j.fxAt;
   S.regs = j.regs.map(r => ({...r, 주문번호: String(r.주문번호), 수량: +r.수량, CNY: +r.CNY, 환율: +r.환율, 실판매금액: +r.실판매금액}));
-  S.internal = new Set(j.internal); S.logs = j.logs;
+  S.internal = new Set(j.internal); S.uploads = j.uploads;
   S.orders.forEach(o => o.내부구매 = S.internal.has(o.주문번호));
   assignErpDates(S.orders, S.erp, S.regs);
   S.store = (S.erp.find(e => e.구분 === '출고') || {}).매장코드 || 'K2030';
 }
 async function start() {
   if (!S.token) return authView();
+  if (!S.user) skeleton();
   try { await load(); } catch (x) { return authView('login', S.token ? x.message : ''); }
   $('#auth').hidden = true; $('#app').hidden = false; $('#who').textContent = S.user.이름 + (S.user.권한 === 'admin' ? ' (관리자)' : '');
   const tabs = [['report','실적 리포트'],['upload','업로드'],['register','판매등록'],['match','ERP 대조'],['orders','주문 리스트'],['ship','출고지시']].concat(S.user.권한 === 'admin' ? [['admin','관리']] : []);
   $('#nav').innerHTML = tabs.map(([k, v]) => `<button data-t="${k}" class="${k === S.tab ? 'on' : ''}">${v}</button>`).join('');
   $('#nav').querySelectorAll('button').forEach(b => b.onclick = () => { S.tab = b.dataset.t; start2(); });
   start2();
+}
+// 첫 데이터 로딩 동안 리포트 윤곽을 흐리게 미리 표시
+function skeleton() {
+  $('#auth').hidden = true; $('#app').hidden = false; $('#nav').innerHTML = ''; $('#who').textContent = '';
+  const b = (w, h) => `<span class="sk" style="width:${w};height:${h}px"></span>`;
+  $('#main').innerHTML = `<div class="bar">${b('160px', 36)}${b('80px', 32)}</div><h2>${b('180px', 18)}</h2>
+  <div class="kpi">${`<div>${b('50%', 13)}${b('80%', 24)}${b('35%', 12)}</div>`.repeat(6)}</div>
+  <div class="grid"><div class="card">${b('120px', 14)}${b('100%', 220)}</div><div class="card">${b('100px', 14)}${b('100%', 220)}</div></div>`;
 }
 function start2() { $('#nav').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t === S.tab)); ({report, upload, register, match, orders: orderList, ship, admin})[S.tab](); }
 
@@ -232,30 +246,57 @@ function pieChart(sel, d) {
 
 /* ---------- 업로드 ---------- */
 function upload() {
+  const P = S.pending;
   $('#main').innerHTML = `<h2>엑셀 업로드</h2><div class="up">
     <label><b>Tmall 주문수집 엑셀</b><span>ExportOrderList*.xlsx · 같은 주문은 최신 상태로 갱신</span><input type="file" id="u1" accept=".xlsx,.xls,.csv"></label>
     <label><b>ERP 출고/반품현황 엑셀</b><span>출고_반품현황*.xlsx · 기간 겹쳐도 중복 없음</span><input type="file" id="u2" accept=".xlsx,.xls"></label>
-    <label><b>내부구매 주문번호 목록</b><span>엑셀·CSV·텍스트 · 주문번호만 인식</span><input type="file" id="u3" accept=".xlsx,.xls,.csv,.txt"></label></div>
+    <label><b>내부구매 목록</b><span>내부구매 주문내역서 또는 주문번호 목록</span><input type="file" id="u3" accept=".xlsx,.xls,.csv,.txt"></label></div>
+    ${P ? `<div class="pend"><span><b>${esc(P.label)}</b> · ${esc(P.file)}<br>${esc(P.summary)}</span><button class="p" id="usave">저장</button><button class="s" id="ucancel">취소</button></div>` : ''}
     <div class="msg" id="um"></div>
     <h2>누적 현황</h2><div class="kpi">${[
       ['Tmall 주문', fmt(S.orders.length) + '건', range(S.orders.map(o => o.결제일 || o.주문일))],
       ['ERP 출고/반품', fmt(S.erp.length) + '행', range(S.erp.map(e => e.발생일자))],
-      ['내부구매', fmt(S.internal.size) + '건', ''],
+      ['내부구매', fmt(S.orders.filter(o => o.내부구매).length) + '건', S.internal.size > S.orders.filter(o => o.내부구매).length ? `주문 미수집 ${fmt(S.internal.size - S.orders.filter(o => o.내부구매).length)}건` : ''],
       ['판매등록 이력', fmt(S.regs.length) + '행', range(S.regs.map(r => r.일자))],
       ['환율', fmt(Object.keys(S.fx).length) + '일', range(Object.keys(S.fx))],
       ['ERP 출고 미확인', fmt(S.orders.filter(o => isShipped(o) && !o.ERP출고일).length) + '건', 'Tmall 발송 · ERP 출고 대기'],
     ].map(([a,b,c]) => `<div><small>${a}</small><strong>${b}</strong><em>${c}</em></div>`).join('')}</div>
-    <h2>최근 기록</h2><div class="wrap"><table><tr><th>일시</th><th>사용자</th><th>작업</th><th>내용</th></tr>${S.logs.map(l => `<tr><td>${esc(l.일시)}</td><td>${esc(l.사용자)}</td><td>${esc(l.작업)}</td><td>${esc(l.내용)}</td></tr>`).join('')}</table></div>`;
+    <h2>업로드 내역</h2><div class="wrap"><table><tr><th>일시</th><th>사용자</th><th>종류</th><th>파일</th><th>내용</th><th></th></tr>${S.uploads.map(u => `<tr><td>${esc(u.일시)}</td><td>${esc(u.사용자)}</td><td>${esc(u.종류)}</td><td>${esc(u.파일명)}</td><td>${esc(u.내용)}</td><td><button class="s" data-del="${esc(u.업로드ID)}">삭제</button></td></tr>`).join('') || '<tr><td colspan="6" class="mute">없음</td></tr>'}</table></div>`;
   const msg = (t, bad) => { $('#um').textContent = t; $('#um').className = 'msg ' + (bad ? 'ng' : 'ok'); };
   const book = async (f, o) => XLSX.read(await f.arrayBuffer(), {type:'array', ...o});
-  const go = (id, fn) => $(id).onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const t = await fn(f); await load(); upload(); msg(t); } catch (x) { msg(x.message, 1); } e.target.value = ''; };
-  go('#u1', async f => { const wb = await book(f); const rows = refineTmall(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {defval:'', raw:false}));
-    const j = await api('uploadOrders', {rows}); return `Tmall 주문 ${rows.length}건: 신규 ${j.added} · 갱신 ${j.updated}`; });
-  go('#u2', async f => { const wb = await book(f, {cellDates:true}); const rows = parseErp(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {header:1, defval:''}));
-    const j = await api('uploadErp', {rows}); return `ERP ${rows.length}행: 신규 ${j.added} · 갱신 ${j.updated}`; });
-  go('#u3', async f => { const wb = await book(f); const text = wb.SheetNames.map(n => XLSX.utils.sheet_to_csv(wb.Sheets[n])).join('\n');
+  // 파일 선택 → 미리보기(저장 전) / 저장 버튼을 눌러야 서버에 기록
+  const pick = (id, fn) => $(id).onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    try { S.pending = {file: f.name, ...await fn(f)}; upload(); } catch (x) { msg(x.message, 1); } };
+  pick('#u1', async f => { const wb = await book(f); const rows = refineTmall(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {defval:'', raw:false}));
+    const have = new Set(S.orders.map(o => o.주문번호)), n = rows.filter(r => !have.has(r.주문번호)).length;
+    return {kind: 'orders', label: 'Tmall 주문', rows, summary: `${fmt(rows.length)}건 (신규 ${fmt(n)} · 갱신 ${fmt(rows.length - n)}) · 결제 ${range(rows.map(r => r.결제일 || r.주문일))}`}; });
+  pick('#u2', async f => { const wb = await book(f, {cellDates:true}); const rows = parseErp(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {header:1, defval:''}));
+    const have = new Set(S.erp.map(e => e.키)), n = rows.filter(r => !have.has(r.키)).length;
+    return {kind: 'erp', label: 'ERP 출고/반품', rows, summary: `${fmt(rows.length)}행 (신규 ${fmt(n)} · 갱신 ${fmt(rows.length - n)}) · ${range(rows.map(r => r.발생일자))}`}; });
+  pick('#u3', async f => { const wb = await book(f);
+    // 출고지시 주문내역서 양식(시트명 mmdd)이면 운송장번호·SKU로 주문번호를 찾음
+    const sheets = wb.SheetNames.map(n => { try { return {n, rows: buildShipList(XLSX.utils.sheet_to_json(wb.Sheets[n], {header:1, defval:''}))}; } catch (x) { return null; } }).filter(x => x && x.rows.length);
+    if (sheets.length) {
+      if (!S.orders.length) throw new Error('Tmall 주문을 먼저 올려 주세요 (운송장번호로 주문을 찾음)');
+      const y = new Date().getFullYear(), ds = sheets.map(s => /^\d{4}$/.test(s.n) ? `${y}-${s.n.slice(0,2)}-${s.n.slice(2)}` : '').filter(Boolean).sort();
+      const shift = (d, k) => { const t = new Date(d + 'T00:00:00'); t.setDate(t.getDate() + k); return ymd(t); };
+      const rows = sheets.flatMap(s => s.rows), r = resolveInternal(rows, S.orders, ds.length ? shift(ds[0], -2) : '', ds.length ? shift(ds[ds.length - 1], 2) : '');
+      if (!r.ids.length) throw new Error('주문내역서와 맞는 Tmall 주문이 없음');
+      const amt = S.orders.filter(o => r.ids.includes(o.주문번호)).reduce((s, o) => s + o.결제금액, 0);
+      return {kind: 'internal', label: '내부구매', ids: r.ids, summary: `${fmt(rows.length)}건 중 ${fmt(r.ids.length)}건 확인 (운송장 ${r.운송장} · 품목 ${r.SKU}${r.미확인 ? ' · 미확인 ' + r.미확인 : ''}) · ¥${fmt(amt, 2)}${ds.length ? ' · 출고 ' + range(ds) : ''}`};
+    }
+    const text = wb.SheetNames.map(n => XLSX.utils.sheet_to_csv(wb.Sheets[n])).join('\n');
     const ids = [...new Set(text.match(/\d{15,20}/g) || [])]; if (!ids.length) throw new Error('주문번호를 찾지 못함');
-    const j = await api('uploadInternal', {ids}); return `내부구매 ${ids.length}건 중 신규 ${j.added}`; });
+    return {kind: 'internal', label: '내부구매', ids, summary: `주문번호 ${fmt(ids.length)}건`}; });
+  if (P) {
+    $('#ucancel').onclick = () => { S.pending = null; upload(); };
+    $('#usave').onclick = async () => { try { await api('upload', {kind: P.kind, file: P.file, summary: P.summary, rows: P.rows, ids: P.ids});
+      S.pending = null; await load(); upload(); msg(`${P.label} 저장 완료`); } catch (x) { msg(x.message, 1); } };
+  }
+  $('#main').querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+    const u = S.uploads.find(x => x.업로드ID === b.dataset.del);
+    if (!confirm(`${u.종류} 업로드를 삭제할까요?\n${u.파일명}\n${u.내용}\n\n이 업로드로 들어간 행만 지우고, 같은 주문의 이전 업로드 값은 그대로 남습니다.`)) return;
+    try { const j = await api('deleteUpload', {id: u.업로드ID}); await load(); upload(); msg(`삭제 완료 · ${fmt(j.removed)}행`); } catch (x) { msg(x.message, 1); } });
 }
 /* ---------- 출고지시 (와이톤 주문내역서 + 운송장 PDF) ---------- */
 const loadScript = src => new Promise((ok, no) => { if (document.querySelector(`script[src="${src}"]`)) return ok(); const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error(src + ' 불러오기 실패')); document.head.appendChild(s); });

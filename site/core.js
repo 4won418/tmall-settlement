@@ -129,4 +129,20 @@ function mergeOrders(stored, fresh) { const m = new Map(stored.map(o => [o.주�
 // 주(월요일 시작) 키
 function weekOf(d) { const t = new Date(d + 'T00:00:00'); t.setDate(t.getDate() - ((t.getDay() + 6) % 7)); return ymd(t); }
 
-if (typeof module !== 'undefined') module.exports = {isShipped, assignErpDates, pendingLines, toErpRow, mergeOrders, weekOf, parseRates, rateOn, ERP_COLS, refineTmall, parseErp, matchErp, ymd};
+// 내부구매 주문내역서(배송메세지 = 운송장번호) → Tmall 주문번호
+// 1) 운송장번호가 같은 주문  2) 없으면(LP 번호 등) 기간 내 발송된 같은 SKU 주문 중 발송일 순
+function resolveInternal(rows, orders, from, to) {
+  const key = o => (o.품번 + o.색상 + (o.사이즈 || 'OS')).toUpperCase(), used = new Set(), ids = [], rest = [];
+  const byTrack = new Map(orders.filter(o => o.운송장번호).map(o => [String(o.운송장번호).trim(), o]));
+  rows.forEach(r => { const o = byTrack.get(String(r.배송메세지).trim()); if (o && !used.has(o.주문번호)) { used.add(o.주문번호); ids.push(o.주문번호); } else rest.push(r); });
+  let sku = 0;
+  rest.forEach(r => {
+    const k = (r.품번 + r.색상 + (r.사이즈 || 'OS')).toUpperCase();
+    const o = orders.filter(o => !used.has(o.주문번호) && key(o) === k && o.발송일 && (!from || (o.발송일 >= from && o.발송일 <= to)))
+      .sort((x, y) => x.발송일.localeCompare(y.발송일) || String(x.주문번호).localeCompare(String(y.주문번호)))[0];
+    if (o) { used.add(o.주문번호); ids.push(o.주문번호); sku++; }
+  });
+  return { ids, 운송장: ids.length - sku, SKU: sku, 미확인: rows.length - ids.length };
+}
+
+if (typeof module !== 'undefined') module.exports = {resolveInternal, isShipped, assignErpDates, pendingLines, toErpRow, mergeOrders, weekOf, parseRates, rateOn, ERP_COLS, refineTmall, parseErp, matchErp, ymd};

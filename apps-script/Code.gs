@@ -5,16 +5,19 @@
  *   사용자   가입·승인·비밀번호(해시)        주문     Tmall 주문(주문번호 기준 덮어쓰기)
  *   ERP      ERP 출고/반품(행 키 기준)       환율     서울외국환중개 CNH 매매기준율(자동 수집)
  *   등록     ERP 판매등록 이력(주문번호+구분) 내부구매 후기용 내부구매 주문번호
- *   로그     업로드·등록 기록
+ *   업로드   업로드 1회 = 1행 (삭제하면 그 업로드로 들어간 행만 지움)
+ *   로그     로그인·등록 등 작업 기록
+ * 주문·ERP·내부구매 행은 덮어쓰지 않고 업로드ID와 함께 쌓음 → 같은 키는 가장 최근 행 사용
  * 최초 1회: 편집기에서 setup() 실행 → 권한 승인 (트리거·비밀키 생성)
  */
 const SHEETS = {
   '사용자': ['이메일', '이름', 'salt', 'hash', '상태', '권한', '가입일', '실패횟수', '잠금까지', 'resetHash', 'reset만료'],
-  '주문': ['주문번호', '갱신일시', 'JSON'],
-  'ERP': ['키', '갱신일시', 'JSON'],
+  '주문': ['주문번호', '업로드ID', 'JSON'],
+  'ERP': ['키', '업로드ID', 'JSON'],
   '환율': ['날짜', '환율'],
   '등록': ['키', '주문번호', '구분', '일자', '품번', '색상', '사이즈', '수량', 'CNY', '환율', '실판매금액', '배치', '등록일시', '등록자'],
-  '내부구매': ['주문번호', '등록일시', '등록자'],
+  '내부구매': ['주문번호', '업로드ID', '등록자'],
+  '업로드': ['업로드ID', '일시', '사용자', '종류', '파일명', '내용'],
   '로그': ['일시', '사용자', '작업', '내용'],
 };
 const TOKEN_DAYS = 7, LOCK_FAILS = 5, LOCK_MIN = 10, HASH_ROUNDS = 300;
@@ -23,7 +26,7 @@ const IMG_FOLDER = '상품기초정보_이미지포함';
 function setup() {
   const ss = SpreadsheetApp.getActive();
   // 19자리 주문번호·날짜 문자열이 숫자/날짜로 자동 변환되지 않도록 키 열은 텍스트 형식
-  const TEXT_COLS = { '주문': 'A:A', 'ERP': 'A:A', '환율': 'A:A', '등록': 'A:D', '내부구매': 'A:A' };
+  const TEXT_COLS = { '주문': 'A:B', 'ERP': 'A:B', '환율': 'A:A', '등록': 'A:D', '내부구매': 'A:B', '업로드': 'A:A' };
   Object.keys(SHEETS).forEach(n => { let sh = ss.getSheetByName(n); if (!sh) sh = ss.insertSheet(n);
     if (TEXT_COLS[n]) sh.getRange(TEXT_COLS[n]).setNumberFormat('@');
     if (sh.getLastRow() === 0) sh.appendRow(SHEETS[n]); sh.setFrozenRows(1); });
@@ -49,9 +52,8 @@ function doPost(e) {
     const u = auth_(req.token); if (!u) return out_({ ok: false, error: '로그인이 필요합니다', auth: false });
     if (a === 'me') return out_({ ok: true, user: pub_(u) });
     if (a === 'data') return out_(data_(u));
-    if (a === 'uploadOrders') return out_(withLock_(() => upsertJson_('주문', req.rows, '주문번호', u, 'Tmall 주문')));
-    if (a === 'uploadErp') return out_(withLock_(() => upsertJson_('ERP', req.rows, '키', u, 'ERP 출고/반품')));
-    if (a === 'uploadInternal') return out_(withLock_(() => addInternal_(req.ids, u)));
+    if (a === 'upload') return out_(withLock_(() => upload_(req, u)));
+    if (a === 'deleteUpload') return out_(withLock_(() => deleteUpload_(req.id, u)));
     if (a === 'register') return out_(withLock_(() => register_(req.lines, u)));
     if (a === 'images') return out_(images_(req.codes));
     if (a === 'refreshFx') { refreshFx(); return out_({ ok: true }); }
@@ -144,28 +146,41 @@ function setUser_(r, admin) {
 function data_(u) {
   const p = PropertiesService.getScriptProperties();
   if (Date.now() - (+p.getProperty('FX_AT') || 0) > 12 * 36e5) { try { refreshFx(); } catch (x) {} }
-  const json = n => sheet_(n).getDataRange().getValues().slice(1).map(r => JSON.parse(r[2]));
+  // 같은 키는 마지막(가장 최근 업로드) 행만
+  const json = n => [...new Map(sheet_(n).getDataRange().getValues().slice(1).map(r => [String(r[0]), JSON.parse(r[2])])).values()];
   const rows = n => { const v = sheet_(n).getDataRange().getValues(), h = v[0]; return v.slice(1).map(r => Object.fromEntries(h.map((k, j) => [k, r[j] instanceof Date ? fmt_(r[j], k === '일자' || k === '날짜') : r[j]]))); };
   const fx = {}; rows('환율').forEach(r => fx[r.날짜] = +r.환율);
   return { ok: true, user: pub_(u), orders: json('주문'), erp: json('ERP'), fx, fxAt: p.getProperty('FX_AT'),
-    regs: rows('등록'), internal: rows('내부구매').map(r => String(r.주문번호)),
-    logs: rows('로그').slice(-30).reverse() };
+    regs: rows('등록'), internal: [...new Set(rows('내부구매').map(r => String(r.주문번호)))],
+    uploads: rows('업로드').reverse() };
 }
-function upsertJson_(name, list, keyField, u, label) {
+const UPLOAD_KIND = { orders: ['주문', 'Tmall 주문', 3], erp: ['ERP', 'ERP 출고/반품', 3], internal: ['내부구매', '내부구매', 3] };
+function upload_(r, u) {
+  const k = UPLOAD_KIND[r.kind]; if (!k) return { ok: false, error: '알 수 없는 업로드 종류' };
+  const list = r.kind === 'internal' ? r.ids : r.rows;
   if (!Array.isArray(list) || !list.length) return { ok: false, error: '저장할 행이 없습니다' };
-  const sh = sheet_(name), v = sh.getDataRange().getValues(), idx = {}; v.slice(1).forEach((r, i) => idx[String(r[0])] = i + 2);
-  const now = new Date(), add = []; let upd = 0;
-  list.forEach(o => { const k = String(o[keyField]); if (!k) return; const row = [k, now, JSON.stringify(o)];
-    if (idx[k]) { sh.getRange(idx[k], 1, 1, 3).setValues([row]); upd++; } else { idx[k] = -1; add.push(row); } });
-  if (add.length) sh.getRange(sh.getLastRow() + 1, 1, add.length, 3).setValues(add);
-  log_(u.이메일, label + ' 업로드', `신규 ${add.length} · 갱신 ${upd}`);
-  return { ok: true, added: add.length, updated: upd };
+  const id = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyyMMdd-HHmmss') + '-' + Math.random().toString(36).slice(2, 6);
+  const key = r.kind === 'orders' ? '주문번호' : '키';
+  const rows = r.kind === 'internal' ? [...new Set(list.map(String))].filter(Boolean).map(x => [x, id, u.이메일])
+    : list.filter(o => o && o[key]).map(o => [String(o[key]), id, JSON.stringify(o)]);
+  if (!rows.length) return { ok: false, error: '저장할 행이 없습니다' };
+  const sh = sheet_(k[0]), r0 = sh.getLastRow() + 1;
+  sh.getRange(r0, 1, rows.length, 2).setNumberFormat('@'); sh.getRange(r0, 1, rows.length, k[2]).setValues(rows);
+  const info = String(r.summary || rows.length + '행').slice(0, 300);
+  const up = sheet_('업로드'), r1 = up.getLastRow() + 1; up.getRange(r1, 1).setNumberFormat('@');
+  up.getRange(r1, 1, 1, 6).setValues([[id, new Date(), u.이메일, k[1], String(r.file || '').slice(0, 200), info]]);
+  return { ok: true, id, rows: rows.length };
 }
-function addInternal_(ids, u) {
-  const sh = sheet_('내부구매'), have = new Set(sh.getDataRange().getValues().slice(1).map(r => String(r[0])));
-  const add = [...new Set((ids || []).map(String))].filter(x => x && !have.has(x)).map(x => [x, new Date(), u.이메일]);
-  if (add.length) sh.getRange(sh.getLastRow() + 1, 1, add.length, 3).setNumberFormat('@').setValues(add);
-  log_(u.이메일, '내부구매 등록', `${add.length}건`); return { ok: true, added: add.length };
+function deleteUpload_(id, u) {
+  id = String(id || ''); if (!id) return { ok: false, error: '업로드ID 없음' };
+  const up = sheet_('업로드'), v = up.getDataRange().getValues(), i = v.findIndex((r, j) => j > 0 && String(r[0]) === id);
+  if (i < 0) return { ok: false, error: '이미 삭제된 업로드입니다' };
+  let n = 0;
+  ['주문', 'ERP', '내부구매'].forEach(name => { const sh = sheet_(name), d = sh.getDataRange().getValues();
+    // 아래에서 위로, 연속 구간은 한 번에 지움
+    for (let e = d.length - 1; e >= 1; e--) { if (String(d[e][1]) !== id) continue; let s0 = e; while (s0 - 1 >= 1 && String(d[s0 - 1][1]) === id) s0--; sh.deleteRows(s0 + 1, e - s0 + 1); n += e - s0 + 1; e = s0; } });
+  up.deleteRow(i + 1);
+  log_(u.이메일, '업로드 삭제', `${v[i][3]} · ${v[i][4]} · ${n}행`); return { ok: true, removed: n };
 }
 function register_(lines, u) {
   if (!Array.isArray(lines) || !lines.length) return { ok: false, error: '등록할 행이 없습니다' };
@@ -212,7 +227,9 @@ function images_(codes) {
 function parents_(f) { const out = []; let p = f.getParents(); for (let i = 0; i < 6 && p.hasNext(); i++) { const x = p.next(); out.push(x.getName()); p = x.getParents(); } return out.join('/'); }
 
 /* ---------- 공통 ---------- */
-function sheet_(n) { const sh = SpreadsheetApp.getActive().getSheetByName(n); if (!sh) throw new Error(`시트 없음: ${n} (setup 실행 필요)`); return sh; }
+function sheet_(n) { const ss = SpreadsheetApp.getActive(); let sh = ss.getSheetByName(n);
+  if (!sh && SHEETS[n]) { sh = ss.insertSheet(n); sh.appendRow(SHEETS[n]); sh.setFrozenRows(1); } // 나중에 추가된 시트(업로드)는 첫 사용 때 생성
+  if (!sh) throw new Error(`시트 없음: ${n} (setup 실행 필요)`); return sh; }
 function out_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function withLock_(fn) { const l = LockService.getScriptLock(); l.waitLock(20000); try { return fn(); } finally { l.releaseLock(); } }
 function log_(who, what, detail) { sheet_('로그').appendRow([new Date(), who, what, detail]); }
