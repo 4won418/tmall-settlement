@@ -22,14 +22,17 @@ const SHEETS = {
   '설정': ['키', '값', '수정일시', '수정자'],
   '원가': ['품번', '원가', '복종명'],
   '로그': ['일시', '사용자', '작업', '내용'],
+  '광고비': ['키', '교역일', '구분', '금액', '잔액', '비고', '수집ID'],
+  '수집': ['수집ID', '일시', '종류', '기간', '요약', '파일'],
 };
+const SHOT_FOLDER = 'Tmall정산_캡처';
 const TOKEN_DAYS = 7, LOCK_FAILS = 5, LOCK_MIN = 10, HASH_ROUNDS = 300;
 const IMG_FOLDER = '상품기초정보_이미지포함';
 
 function setup() {
   const ss = SpreadsheetApp.getActive();
   // 19자리 주문번호·날짜 문자열이 숫자/날짜로 자동 변환되지 않도록 키 열은 텍스트 형식
-  const TEXT_COLS = { '주문': 'A:B', 'ERP': 'A:B', '환율': 'A:A', '등록': 'A:D', '내부구매': 'A:B', '업로드': 'A:A', '설정': 'A:A', '원가': 'A:A' };
+  const TEXT_COLS = { '주문': 'A:B', 'ERP': 'A:B', '환율': 'A:A', '등록': 'A:D', '내부구매': 'A:B', '업로드': 'A:A', '설정': 'A:A', '원가': 'A:A', '광고비': 'A:B', '수집': 'A:A' };
   Object.keys(SHEETS).forEach(n => { let sh = ss.getSheetByName(n); if (!sh) sh = ss.insertSheet(n);
     if (TEXT_COLS[n]) sh.getRange(TEXT_COLS[n]).setNumberFormat('@');
     if (sh.getLastRow() === 0) sh.appendRow(SHEETS[n]); sh.setFrozenRows(1); });
@@ -52,6 +55,7 @@ function doPost(e) {
     if (a === 'signup') return out_(signup_(req));
     if (a === 'resetRequest') return out_(resetRequest_(req));
     if (a === 'resetConfirm') return out_(resetConfirm_(req));
+    if (a === 'ingest') return out_(withLock_(() => ingest_(req)));
     const u = auth_(req.token); if (!u) return out_({ ok: false, error: '로그인이 필요합니다', auth: false });
     if (a === 'me') return out_({ ok: true, user: pub_(u) });
     if (a === 'data') return out_(data_(u));
@@ -60,12 +64,14 @@ function doPost(e) {
     if (a === 'register') return out_(withLock_(() => register_(req.lines, u)));
     if (a === 'images') return out_(images_(req.codes));
     if (a === 'refreshFx') { refreshFx(); return out_({ ok: true }); }
+    if (a === 'shot') return out_(shot_(req.id));
     if (u.권한 !== 'admin') return out_({ ok: false, error: '관리자 권한 필요' });
     if (a === 'users') return out_({ ok: true, users: users_().map(pub_) });
     if (a === 'setUser') return out_(withLock_(() => setUser_(req, u)));
     if (a === 'setConfig') return out_(withLock_(() => setConfig_(req.key, req.value, u)));
     if (a === 'setCosts') return out_(withLock_(() => setCosts_(req.rows, u)));
     if (a === 'cancelBatch') return out_(withLock_(() => cancelBatch_(req.batch, u)));
+    if (a === 'ingestKey') return out_(ingestKey_(u));
     return out_({ ok: false, error: '알 수 없는 작업' });
   } catch (x) { return out_({ ok: false, error: String(x.message || x) }); }
 }
@@ -158,6 +164,7 @@ function data_(u) {
   return { ok: true, user: pub_(u), orders: json('주문'), erp: json('ERP'), fx, fxAt: p.getProperty('FX_AT'),
     regs: rows('등록'), internal: [...new Set(rows('내부구매').map(r => String(r.주문번호)))],
     uploads: rows('업로드').reverse(),
+    ads: json2_('광고비'), shots: rows('수집').reverse(),
     config: Object.fromEntries(rows('설정').map(r => [r.키, JSON.parse(r.값 || 'null')])),
     costs: sheet_('원가').getDataRange().getValues().slice(1).map(r => [String(r[0]), +r[1], String(r[2])]) };
 }
@@ -216,6 +223,40 @@ function cancelBatch_(batch, u) {
   const sh = sheet_('등록'), v = sh.getDataRange().getValues(); let n = 0;
   for (let i = v.length - 1; i >= 1; i--) if (String(v[i][11]) === String(batch)) { sh.deleteRow(i + 1); n++; }
   log_(u.이메일, '판매등록 취소', `${batch} · ${n}행`); return { ok: true, removed: n };
+}
+
+/* ---------- 자동 수집 (예약 작업이 화면 캡처·금액을 올림) ---------- */
+// 수집 키: 공개 저장소에 두지 않으려고 스크립트 속성에 보관, 관리자가 사이트에서 발급
+function ingestKey_(u) {
+  const p = PropertiesService.getScriptProperties();
+  if (!p.getProperty('INGEST_KEY')) p.setProperty('INGEST_KEY', Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, ''));
+  log_(u.이메일, '수집 키 발급', ''); return { ok: true, key: p.getProperty('INGEST_KEY') };
+}
+const INGEST_KIND = { ads: '광고비', alipay: '알리페이 정산', sales: '판매내역' };
+function ingest_(r) {
+  const key = PropertiesService.getScriptProperties().getProperty('INGEST_KEY');
+  if (!key || r.key !== key) return { ok: false, error: '수집 키가 맞지 않습니다' };
+  if (!INGEST_KIND[r.kind]) return { ok: false, error: '알 수 없는 수집 종류' };
+  const id = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyyMMdd-HHmmss') + '-' + Math.random().toString(36).slice(2, 6);
+  const it = DriveApp.getFoldersByName(SHOT_FOLDER), dir = it.hasNext() ? it.next() : DriveApp.createFolder(SHOT_FOLDER);
+  const files = (r.images || []).slice(0, 10).map(im => dir.createFile(Utilities.newBlob(Utilities.base64Decode(im.data), im.mime || 'image/jpeg', `${r.kind}_${id}_${im.name}`)).getId());
+  if (r.kind === 'ads' && Array.isArray(r.rows) && r.rows.length) {
+    const rows = r.rows.filter(x => x && x.키 && x.교역일).map(x => [String(x.키), String(x.교역일), String(x.구분), +x.금액 || 0, +x.잔액 || 0, String(x.비고 || ''), id]);
+    const sh = sheet_('광고비'), r0 = sh.getLastRow() + 1;
+    sh.getRange(r0, 1, rows.length, 2).setNumberFormat('@'); sh.getRange(r0, 1, rows.length, rows[0].length).setValues(rows);
+  }
+  const s = sheet_('수집'), r1 = s.getLastRow() + 1; s.getRange(r1, 1).setNumberFormat('@');
+  s.getRange(r1, 1, 1, 6).setValues([[id, new Date(), INGEST_KIND[r.kind], String(r.period || ''), JSON.stringify(r.summary || {}), JSON.stringify(files)]]);
+  log_('자동 수집', INGEST_KIND[r.kind], `${r.period || ''} · 캡처 ${files.length}장`); return { ok: true, id, files: files.length };
+}
+// 캡처 보기: 수집 시트에 기록된 파일만 (임의 드라이브 파일 열람 방지)
+function shot_(fid) {
+  fid = String(fid || ''); if (!fid || !sheet_('수집').getDataRange().getValues().slice(1).some(r => String(r[5]).indexOf('"' + fid + '"') >= 0)) return { ok: false, error: '캡처 없음' };
+  const b = DriveApp.getFileById(fid).getBlob(); return { ok: true, url: 'data:' + b.getContentType() + ';base64,' + Utilities.base64Encode(b.getBytes()) };
+}
+function json2_(n) { // 키(첫 열) 기준 마지막 행만, 머리글을 키로
+  const v = sheet_(n).getDataRange().getValues(), h = v[0];
+  return [...new Map(v.slice(1).map(r => [String(r[0]), Object.fromEntries(h.map((k, j) => [k, r[j] instanceof Date ? fmt_(r[j], true) : r[j]]))])).values()];
 }
 
 /* ---------- 환율 (서울외국환중개 CNH 매매기준율) ---------- */

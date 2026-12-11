@@ -39,6 +39,7 @@ main>h2:first-child,main>.bar+h2{margin-top:8px}
 .top img{width:100%;height:100%;object-fit:contain;cursor:zoom-in}
 .top .rk{font:500 12px var(--mono);color:var(--blue)}.top b{display:block;margin:4px 0 2px;font-weight:600;font-size:14px;line-height:1.4}
 .top .code{font:12px var(--mono);color:var(--t3)}.top .val{margin-top:8px;font-size:13px;color:var(--t2)}.top .val span{font-family:var(--mono);color:var(--t1)}
+.shots{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}.shots .img{aspect-ratio:7/5;display:flex;align-items:center;justify-content:center;background:var(--raised);border:1px solid var(--line);border-radius:8px;overflow:hidden;font-size:12px;color:var(--t3)}.shots img{width:100%;height:100%;object-fit:contain;cursor:zoom-in;background:#fff}
 .wrap{max-height:560px;overflow:auto;border:1px solid var(--line);border-radius:12px;background:var(--card)}
 table{width:100%;border-collapse:collapse;font-size:13px}
 th{position:sticky;top:0;z-index:1;background:#f8f9fb;color:var(--t2);font-weight:500;font-size:12px;text-align:left;border-bottom:1px solid var(--line2)}
@@ -86,7 +87,7 @@ td button.s{height:28px;font-size:12px;padding:0 10px}
 .kpi div .sk+.sk{margin-top:10px}.card .sk+.sk{margin-top:14px}
 @keyframes sk{from{background-position:100% 0}to{background-position:0 0}}
 @media(prefers-reduced-motion:reduce){.sk{animation:none}}
-#zoom{position:fixed;inset:0;background:rgba(17,24,39,.5);display:none;align-items:center;justify-content:center;z-index:10;cursor:zoom-out}#zoom img{max-width:80vw;max-height:80vh;background:#fff;border-radius:12px}
+#zoom{position:fixed;inset:0;background:rgba(17,24,39,.5);display:none;align-items:center;justify-content:center;z-index:10;cursor:zoom-out}#zoom img{max-width:92vw;max-height:92vh;background:#fff;border-radius:12px}
 @media(max-width:1100px){.kpi{grid-template-columns:repeat(3,1fr)}.top{grid-template-columns:repeat(3,1fr)}}
 @media(max-width:900px){.kpi.k4,.kpi.k8{grid-template-columns:repeat(2,1fr)}.tgrid{grid-template-columns:repeat(3,1fr)}header{padding:0 16px;gap:16px;overflow-x:auto}main{padding:16px}.kpi{grid-template-columns:repeat(2,1fr)}.grid,.up{grid-template-columns:1fr}.top{grid-template-columns:repeat(2,1fr)}
   #auth{grid-template-columns:1fr}#auth .view{display:none}#auth .side{padding:40px 24px}}
@@ -157,7 +158,7 @@ $('#zoom').onclick = () => $('#zoom').style.display = 'none';
 async function load() {
   const j = await api('data', {}, !S.user); S.user = j.user; S.orders = j.orders; S.erp = j.erp; S.fx = j.fx; S.fxAt = j.fxAt;
   S.regs = j.regs.map(r => ({...r, 주문번호: String(r.주문번호), 수량: +r.수량, CNY: +r.CNY, 환율: +r.환율, 실판매금액: +r.실판매금액}));
-  S.internal = new Set(j.internal); S.uploads = j.uploads;
+  S.internal = new Set(j.internal); S.uploads = j.uploads; S.ads = j.ads || []; S.shots = j.shots || [];
   S.cfg = j.config || {}; S.cost = Object.fromEntries((j.costs || []).map(r => [r[0], r[1]])); S.sub = Object.fromEntries((j.costs || []).map(r => [r[0], r[2]]));
   S.orders.forEach(o => o.내부구매 = S.internal.has(o.주문번호));
   assignErpDates(S.orders, S.erp, S.regs);
@@ -168,7 +169,7 @@ async function start() {
   if (!S.user) skeleton();
   try { await load(); } catch (x) { return authView('login', S.token ? x.message : ''); }
   $('#auth').hidden = true; $('#app').hidden = false; $('#who').textContent = S.user.이름 + (S.user.권한 === 'admin' ? ' (관리자)' : '');
-  const tabs = [['report','실적 리포트'],['target','목표 대비'],['upload','업로드'],['register','판매등록'],['match','ERP 대조'],['orders','주문 리스트'],['ship','출고지시']].concat(S.user.권한 === 'admin' ? [['admin','관리']] : []);
+  const tabs = [['report','실적 리포트'],['target','목표 대비'],['cost','비용·정산'],['upload','업로드'],['register','판매등록'],['match','ERP 대조'],['orders','주문 리스트'],['ship','출고지시']].concat(S.user.권한 === 'admin' ? [['admin','관리']] : []);
   $('#nav').innerHTML = tabs.map(([k, v]) => `<button data-t="${k}" class="${k === S.tab ? 'on' : ''}">${v}</button>`).join('');
   $('#nav').querySelectorAll('button').forEach(b => b.onclick = () => { S.tab = b.dataset.t; start2(); });
   start2();
@@ -181,7 +182,7 @@ function skeleton() {
   <div class="kpi">${`<div>${b('50%', 13)}${b('80%', 24)}${b('35%', 12)}</div>`.repeat(6)}</div>
   <div class="grid"><div class="card">${b('120px', 14)}${b('100%', 220)}</div><div class="card">${b('100px', 14)}${b('100%', 220)}</div></div>`;
 }
-function start2() { $('#nav').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t === S.tab)); ({report, target, upload, register, match, orders: orderList, ship, admin})[S.tab](); }
+function start2() { $('#nav').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t === S.tab)); ({report, target, cost, upload, register, match, orders: orderList, ship, admin})[S.tab](); }
 
 /* ---------- 실적 리포트 ---------- */
 function report() {
@@ -274,6 +275,32 @@ function target() {
   const first = rs[0].월 + '-01', lastM = rs[rs.length - 1].월, end = ymd(new Date(+lastM.slice(0, 4), +lastM.slice(5), 0));
   const wk = weeklyPerf(S.orders, S.fx, tg, first, y === now.slice(0, 4) ? today() : end);
   lineChart('#tl', wk.map(w => w.주.slice(5).replace('-', '/')), [['주간 목표', wk.map(w => mil(w.목표)), '#a3abb8'], ['주간 순매출', wk.map(w => mil(w.순매출)), '#1F4E9C']], wk.map(w => pct(w.달성률)));
+}
+
+/* ---------- 비용·정산 (예약 작업이 매주 수집한 금액·캡처) ---------- */
+function cost() {
+  const months = [...new Set(S.ads.map(a => String(a.교역일).slice(0, 7)))].sort().reverse(), m = S.cMonth ?? months[0] ?? '';
+  const last = S.ads.map(a => String(a.교역일)).sort().pop() || today(), from = m ? m + '-01' : '0000', to = m ? ymd(new Date(+m.slice(0, 4), +m.slice(5), 0)) : '9999';
+  const P = adsPerf(S.ads, S.fx, from, to), days = P.일.length, fxNow = rateOn(S.fx, Object.keys(S.fx).sort().pop() || today());
+  const shots = S.shots.filter(s => s.종류 === '광고비' && (!m || String(s.기간).includes(m))), J = s => { try { return JSON.parse(s || '{}'); } catch (x) { return {}; } };
+  const bal = S.shots.filter(s => s.종류 === '광고비' && J(s.요약).잔액 != null)[0], B = bal ? +J(bal.요약).잔액 : null;
+  const card = (a, y, w, c) => `<div><small>${a}</small><strong>${y == null ? '-' : '¥' + fmt(y, 2)}</strong><strong class="w">${w == null ? '' : '₩' + fmt(w)}</strong><em>${c}</em></div>`;
+  const ph = t => `<h2>${t}</h2><div class="card mute">수집 전</div>`;
+  $('#main').innerHTML = `<div class="bar noprint">기간 <select id="cm2"><option value="">전체 누적</option>${months.map(x => `<option ${x === m ? 'selected' : ''}>${x}</option>`).join('')}</select><button class="s" onclick="print()">PDF 저장</button></div>
+  <h2>마케팅비 (만상대)${m ? ' · ' + m : ' · 누적'}</h2>
+  <div class="kpi k4">${card('광고 소진', P.소진, P.소진W, days + '일 · ' + range(P.일.map(d => d.일)))}${card('충전', P.충전, P.충전W, '')}${card('계정 잔액', B, B == null ? null : Math.round(B * fxNow), bal ? esc(String(bal.일시)) + ' 기준' : '')}${card('일평균 소진', days ? P.소진 / days : null, days ? Math.round(P.소진W / days) : null, '')}</div>
+  <div class="grid"><div class="card"><h3>일별 광고 소진 (¥)</h3><div id="adl"></div></div>
+    <div class="card"><h3>주간 광고 소진</h3><table><tr><th>주(월~일)</th><th class=n>¥</th><th class=n>₩</th></tr>${P.주.slice().reverse().map(w => `<tr><td>${w.주} ~</td><td class=n>${fmt(w.소진, 2)}</td><td class=n>${fmt(w.소진W)}</td></tr>`).join('') || '<tr><td colspan=3 class=mute>없음</td></tr>'}</table></div></div>
+  <h2>광고비 화면 캡처</h2><div id="shots">${shots.map(s => `<div class="card" style="margin-bottom:12px"><h3>${esc(s.기간)} <span class="mute" style="font-weight:400">· ${esc(String(s.일시))} 수집</span></h3>
+    <div class="shots">${[].concat(J(s.파일 || '[]')).map(f => `<div class="img shot" data-f="${esc(f)}"><span class="sk" style="width:100%;height:100%"></span></div>`).join('')}</div></div>`).join('') || '<div class="card mute">없음</div>'}</div>
+  ${ph('알리페이 정산')}${ph('판매내역')}`;
+  $('#cm2').onchange = e => { S.cMonth = e.target.value; cost(); };
+  lineChart('#adl', P.일.map(d => d.일.slice(5).replace('-', '/')), [['소진', P.일.map(d => Math.round(d.소진)), '#1F4E9C']]);
+  S.shotImg = S.shotImg || {};
+  document.querySelectorAll('.shot[data-f]').forEach(async d => { const f = d.dataset.f;
+    try { const u = S.shotImg[f] = S.shotImg[f] || (await api('shot', {id: f}, true)).url;
+      d.innerHTML = `<img src="${u}" alt="캡처">`; d.firstChild.onclick = () => { $('#zoom').innerHTML = `<img src="${u}">`; $('#zoom').style.display = 'flex'; };
+    } catch (x) { d.textContent = '불러오기 실패'; } });
 }
 
 /* ---------- 업로드 ---------- */
@@ -459,8 +486,12 @@ function settings() {
       <button class="p" id="fsave">비용률 저장</button></div>
     <h2>상품원가</h2><div class="bar"><label class="s file">상품기초정보 엑셀 올리기<input type="file" id="cup" accept=".xlsx" hidden></label>
       <span>등록 ${fmt(Object.keys(S.cost).length)}개 품번${noCost.length ? ` · 원가 없는 판매 품번 ${noCost.length}개: ${noCost.map(esc).join(', ')}` : ''}</span></div>
+    <h2>자동 수집</h2><div class="bar"><button class="s" id="ikey">수집 키 파일 받기</button></div>
     <div class="msg" id="cm"></div>`;
   const say = (t, bad) => { $('#cm').textContent = t; $('#cm').className = 'msg ' + (bad ? 'ng' : 'ok'); };
+  $('#ikey').onclick = async () => { try { const k = (await api('ingestKey')).key, a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([k], {type: 'text/plain'})); a.download = 'tmall_ingest_key.txt'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); say('수집 키 파일 저장 완료');
+  } catch (x) { say(x.message, 1); } };
   const keep = () => $('#cfg').querySelectorAll('[data-m]').forEach(i => { const v = +i.value.replace(/[^\d]/g, ''); if (v) tg[i.dataset.m] = v; else delete tg[i.dataset.m]; });
   const redraw = () => { S.cfg.목표 = tg; settings(); };
   $('#tadd').onclick = () => { keep(); if ($('#tm').value) tg[$('#tm').value] = tg[$('#tm').value] || 0; redraw(); };

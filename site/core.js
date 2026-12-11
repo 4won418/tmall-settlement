@@ -177,4 +177,16 @@ function weeklyPerf(orders, rates, targets, from, to) {
   return Object.values(W).sort((a, b) => a.주.localeCompare(b.주)).map(w => ({...w, 목표: Math.round(w.목표), 달성률: w.목표 ? w.순매출 / Math.round(w.목표) : null}));
 }
 
-if (typeof module !== 'undefined') module.exports = {weeklyPerf, monthlyPerf, resolveInternal, isShipped, assignErpDates, pendingLines, toErpRow, mergeOrders, weekOf, parseRates, rateOn, ERP_COLS, refineTmall, parseErp, matchErp, ymd};
+// 광고비(만상대 계정 명세): 구분 소진·충전, 원화 = 교역일 CNH 매매기준율 · from~to(교역일) 포함
+function adsPerf(ads, rates, from, to) {
+  const R = {소진: 0, 소진W: 0, 충전: 0, 충전W: 0, 일: {}, 주: {}};
+  ads.filter(a => a.교역일 >= from && a.교역일 <= to).forEach(a => {
+    const v = +a.금액 || 0, w = Math.round(v * rateOn(rates, a.교역일)), k = a.구분 === '충전' ? '충전' : '소진';
+    const wk = R.주[weekOf(a.교역일)] = R.주[weekOf(a.교역일)] || {주: weekOf(a.교역일), 소진: 0, 소진W: 0, 충전: 0, 충전W: 0};
+    R[k] += v; R[k + 'W'] += w; wk[k] += v; wk[k + 'W'] += w;
+    if (k === '소진') R.일[a.교역일] = (R.일[a.교역일] || 0) + v;
+  });
+  return {...R, 일: Object.entries(R.일).sort().map(([d, v]) => ({일: d, 소진: v})), 주: Object.values(R.주).sort((a, b) => a.주.localeCompare(b.주))};
+}
+
+if (typeof module !== 'undefined') module.exports = {adsPerf, weeklyPerf, monthlyPerf, resolveInternal, isShipped, assignErpDates, pendingLines, toErpRow, mergeOrders, weekOf, parseRates, rateOn, ERP_COLS, refineTmall, parseErp, matchErp, ymd};
