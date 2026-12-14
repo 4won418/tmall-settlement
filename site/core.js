@@ -238,4 +238,17 @@ function xlsxAddImages(X, bytes, imgs) {
   return X.CFB.write(z, {fileType: 'zip', type: 'array'});
 }
 
-if (typeof module !== 'undefined') module.exports = {xlsxAddImages, adsLedger, adsPerf, weeklyPerf, monthlyPerf, resolveInternal, isShipped, assignErpDates, pendingLines, toErpRow, mergeOrders, weekOf, parseRates, rateOn, ERP_COLS, refineTmall, parseErp, matchErp, ymd};
+// 엑셀 첫 시트 표 서식(양식: 광고비_정산 기준). 머리글 1~hr행 회색·가운데·테두리, 데이터 hr+1~hr+nr행 테두리, fmt(열번호) = 'cny'|'krw'|'' (#,##0.00 / #,##0)
+function xlsxTableStyle(X, bytes, hr, nr, fmt) {
+  const z = X.CFB.read(bytes, {type: 'buffer'}), get = n => X.CFB.find(z, '/' + n), txt = n => new TextDecoder().decode(get(n).content), put = (n, v) => { get(n).content = new TextEncoder().encode(v); };
+  const B = '<border><left style="thin"><color indexed="64"/></left><right style="thin"><color indexed="64"/></right><top style="thin"><color indexed="64"/></top><bottom style="thin"><color indexed="64"/></bottom><diagonal/></border>';
+  put('xl/styles.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="1"><font><sz val="12"/><color theme="1"/><name val="맑은 고딕"/><family val="2"/><scheme val="minor"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFD9D9D9"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border>' + B + '</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"/><xf numFmtId="4" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"/><xf numFmtId="3" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"/><xf numFmtId="0" fontId="0" fillId="2" borderId="1" xfId="0" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf></cellXfs><cellStyles count="1"><cellStyle name="표준" xfId="0" builtinId="0"/></cellStyles></styleSheet>');
+  const col = s => [...s].reduce((a, ch) => a * 26 + ch.charCodeAt(0) - 64, 0) - 1;
+  put('xl/worksheets/sheet1.xml', txt('xl/worksheets/sheet1.xml').replace(/<c r="([A-Z]+)(\d+)"( s="\d+")?/g, (_, L, R) => {
+    const r = +R, k = col(L), s = r <= hr ? 4 : r <= hr + nr ? ({cny: 2, krw: 3}[fmt(k)] || 1) : 0;
+    return `<c r="${L}${R}"${s ? ` s="${s}"` : ''}`;
+  }));
+  return X.CFB.write(z, {fileType: 'zip', type: 'array'});
+}
+
+if (typeof module !== 'undefined') module.exports = {xlsxAddImages, xlsxTableStyle, adsLedger, adsPerf, weeklyPerf, monthlyPerf, resolveInternal, isShipped, assignErpDates, pendingLines, toErpRow, mergeOrders, weekOf, parseRates, rateOn, ERP_COLS, refineTmall, parseErp, matchErp, ymd};

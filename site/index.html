@@ -359,9 +359,9 @@ function cost() {
   // 리포트 받기(A4 가로): 1 자금 흐름, 2 알리페이 캡처, 3 만상대, 4 광고비 캡처, 5 서비스비, 6 서비스비 캡처 → 인쇄(PDF 저장)
   const report = async () => { if (!m) throw new Error('기간(월)을 선택해 주세요');
     const ad = shots[0], fs = s => s ? [].concat(J(s.파일 || '[]')) : [], img = async f => f ? (S.shotImg[f] = S.shotImg[f] || (await api('shot', {id: f}, true)).url) : null;
-    const [u1, u2, u3] = await Promise.all([img(fs(A)[0]), img(fs(ad)[0]), img(fs(A)[1])]), title = `Tmall Global 광고비 정산 ${m}`;
+    const fa = fs(A), si = AV && AV.서비스비캡처 != null ? +AV.서비스비캡처 : 1, alF = fa.filter((_, i) => i !== si), [u2, u3, ...ua] = await Promise.all([img(fs(ad)[0]), img(fa[si]), ...alF.map(img)]), title = `Tmall Global 광고비 정산 ${m}`;
     const pg = (h, body) => `<section class="pg"><h2>${h}</h2>${body}</section>`, shot = (h, s, u) => pg(h + (s ? ' · ' + esc(s.기간) : ''), u ? `<img src="${u}" alt="${h}">` : '<p class=mute>수집 전</p>');
-    $('#rpt').innerHTML = `<section class="pg"><h1>${title}</h1>${A ? fundB() : '<p class=mute>수집 전</p>'}</section>${shot('알리페이 계좌', A, u1)}${pg('마케팅비 (만상대) · ' + m, adsB('rpadl'))}${shot('만상대 광고비 사용', ad, u2)}${AV && AV.수수료 ? pg('소비자 체험 향상 서비스비 · ' + esc(A.기간), `<div class="card">${svcT(A)}</div>`) + shot('소비자 체험 향상 서비스비 (千牛 지출 장부)', A, u3) : ''}`;
+    $('#rpt').innerHTML = `<section class="pg"><h1>${title}</h1>${A ? fundB() : '<p class=mute>수집 전</p>'}</section>${(ua.length ? ua : [null]).map((u, i) => shot('알리페이 계좌' + (ua.length > 1 ? ` ${i + 1}/${ua.length}` : ''), A, u)).join('')}${pg('마케팅비 (만상대) · ' + m, adsB('rpadl'))}${shot('만상대 광고비 사용', ad, u2)}${AV && AV.수수료 ? pg('소비자 체험 향상 서비스비 · ' + esc(A.기간), `<div class="card">${svcT(A)}</div>`) + shot('소비자 체험 향상 서비스비 (千牛 지출 장부)', A, u3) : ''}`;
     chart('#rpadl');
     await Promise.all([...$('#rpt').querySelectorAll('img')].map(i => i.decode().catch(() => {})));
     const t0 = document.title; document.title = title; document.body.classList.add('rpt'); print(); document.body.classList.remove('rpt'); document.title = t0;
@@ -388,11 +388,11 @@ function cost() {
     const cols = [['알리페이', '이월', (V, f) => [V.이월, f.k(V.이월)]], ['알리페이', '입금', (V, f) => [V.입금, f.k(V.입금)]], ['알리페이', '광고 계정 충전', (V, f) => [neg(V.광고충전), f.k(neg(V.광고충전))]],
       ['알리페이', '소비자 체험 향상 서비스비', (V, f) => [neg(V.수수료), f.k(neg(V.수수료))]], ['알리페이', '물류비', (V, f) => [neg(V.물류비), f.k(neg(V.물류비))]], ['알리페이', '기타 출금', (V, f) => [neg(V.기타출금), f.k(neg(V.기타출금))]], ['알리페이', '알리페이 잔액', (V, f) => [V.잔액, f.aw]],
       ['광고비 사용', '만상대 광고 사용', (V, f) => [f.g.사용, f.g.사용W]], ['광고비 사용', '소비자 체험 향상 서비스비', (V, f) => [V.수수료, f.k(V.수수료)]], ['광고비 사용', '광고비 소계', (V, f) => [f.광고, f.광고W]],
-      ['잔액', '광고 계정 잔액', (V, f) => [f.g.잔액, f.g.잔액W]], ['잔액', '최종 잔액', (V, f) => [V.잔액 + f.g.잔액, f.aw + f.g.잔액W]], ['잔액', '충전 대조 차이 (알리페이 출금 − 광고 계정 충전)', (V, f) => [V.광고충전 - f.g.충전, null]]];
+      ['잔액', '광고 계정 잔액', (V, f) => [f.g.잔액, f.g.잔액W]], ['잔액', '최종 잔액', (V, f) => [V.잔액 + f.g.잔액, f.aw + f.g.잔액W]]];
     const h1 = ['월'], h2 = [''], h3 = [''], merges = [{s: {r: 0, c: 0}, e: {r: 2, c: 0}}];
     cols.forEach(([g, t], i) => { const c = 1 + i * 2; h1.push(!i || cols[i - 1][0] !== g ? g : '', ''); h2.push(t, ''); h3.push('¥', '₩'); merges.push({s: {r: 1, c}, e: {r: 1, c: c + 1}});
       if (!i || cols[i - 1][0] !== g) merges.push({s: {r: 0, c}, e: {r: 0, c: c + cols.filter(x => x[0] === g).length * 2 - 1}}); });
-    const body = ms.map(am => { const V = J(al.find(s => String(s.기간).startsWith(am)).요약), f = fundV(V, am); return [am, ...cols.flatMap(([, , fn]) => { const [y, w] = fn(V, f); return [r2(y), w]; })]; });
+    const body = ms.map(am => { const V = J(al.find(s => String(s.기간).startsWith(am)).요약), f = fundV(V, am); return [am, ...cols.flatMap(([, , fn]) => { const [y, w] = fn(V, f); return [r2(y) ?? '', w ?? '']; })]; });
     // 캡처: 데이터 URL → 바이트·크기
     const A2 = alOf(X), fa = A2 ? [].concat(J(A2.파일 || '[]')) : [], V2 = A2 ? J(A2.요약) : {}, si = V2.서비스비캡처 != null ? +V2.서비스비캡처 : -1;
     const list = [...fa.filter((_, i) => i !== si).map(f => ['알리페이 계좌', f]), ...S.shots.filter(s => s.종류 === '광고비' && String(s.기간).includes(X)).flatMap(s => [].concat(J(s.파일 || '[]')).map(f => ['만상대 광고비 사용', f])), ...(si >= 0 && fa[si] ? [['소비자 체험 향상 서비스비', fa[si]]] : [])];
@@ -400,10 +400,10 @@ function cost() {
       const k = Math.min(1, 1200 / im.naturalWidth); return {t, data: new Uint8Array(await (await fetch(u)).arrayBuffer()), ext: /png/.test(u.slice(0, 30)) ? 'png' : 'jpeg', w: Math.round(im.naturalWidth * k), h: Math.round(im.naturalHeight * k)}; }));
     const aoa = [h1, h2, h3, ...body, []]; let row = aoa.length + 1;
     pics.forEach(p => { aoa[row] = [p.t + ' · ' + X]; p.row = row + 1; p.col = 0; row += Math.ceil(p.h / 20) + 3; });
-    const ws = XLSX.utils.aoa_to_sheet(aoa); ws['!merges'] = merges; ws['!cols'] = [{wch: 9}, ...cols.flatMap(() => [{wch: 13}, {wch: 13}])];
+    const ws = XLSX.utils.aoa_to_sheet(aoa); ws['!merges'] = merges; ws['!cols'] = [{wch: 9.8}, ...cols.flatMap(() => [{wch: 13.8}, {wch: 13.8}])];
     body.forEach((r, i) => r.forEach((v, c) => { const a = XLSX.utils.encode_cell({r: i + 3, c}); if (c && ws[a]) ws[a].z = c % 2 ? '#,##0.00' : '#,##0'; }));
-    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, '광고비 정산');
-    const out = xlsxAddImages(XLSX, new Uint8Array(XLSX.write(wb, {bookType: 'xlsx', type: 'array'})), pics), l = document.createElement('a');
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, `${X.slice(2, 4)}년${+X.slice(5, 7)}월`);
+    const out = xlsxAddImages(XLSX, xlsxTableStyle(XLSX, new Uint8Array(XLSX.write(wb, {bookType: 'xlsx', type: 'array'})), 3, body.length, k => k ? (k % 2 ? 'cny' : 'krw') : ''), pics), l = document.createElement('a');
     l.href = URL.createObjectURL(new Blob([new Uint8Array(out)], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})); l.download = `광고비_정산_${X}_${today().slice(2).replace(/-/g, '')}.xlsx`; l.click(); setTimeout(() => URL.revokeObjectURL(l.href), 5000);
   } catch (x) { alert(x.message); } e.target.disabled = false; };
   chart('#adl');
