@@ -117,7 +117,7 @@ button.p{border-radius:999px;background:var(--blue);font-weight:600;letter-spaci
 button.s,.s.file{border:0;border-radius:999px;background:#F4F4F8;font-weight:600;padding:0 16px}button.s:hover,.s.file:hover{background:#ECECF2}
 .up label{border-radius:12px;border-color:var(--line2)}.up label:hover{border-color:var(--blue);background:var(--raised)}
 .pend{border-color:var(--blue);border-radius:12px}
-td.w,th.w{background:#F7F4EC}.hd2 th{position:static}.hd2 th.c{text-align:center;border-bottom:1px solid var(--line2)}
+td.w,th.w{background:#F7F4EC}tr.tot td{font-weight:700;border-top:1px solid var(--line2)}.hd2 th{position:static}.hd2 th.c{text-align:center;border-bottom:1px solid var(--line2)}
 nav .ng{padding:18px 28px 6px;font-size:12px;font-weight:700;letter-spacing:.04em;color:var(--t3)}nav .ng:first-child{padding-top:0}
 nav button{padding-left:40px;height:38px}nav button.top{padding-left:28px;margin-top:18px;font-size:12px;font-weight:700;color:var(--t3)}nav button.top.on,nav button.top:hover{color:var(--blue)}
 @media(max-width:900px){nav .ng{display:none}nav button,nav button.top{padding:0 10px;margin:0;font-size:14px}}
@@ -332,6 +332,18 @@ function cost() {
   const sales = S.shots.find(s => s.종류 === '판매내역' && (!m || String(s.기간).startsWith(m))), SV = sales ? J(sales.요약) : {};
   const [sf, st] = sales ? String(sales.기간).split(' ~ ') : [], SO = {결제W: 0, 환불W: 0};
   if (sales) S.orders.filter(o => o.주문일 >= sf && o.주문일 <= st).forEach(o => { const x = rateOn(S.fx, o.결제일 || o.주문일); SO.결제W += Math.round(o.결제금액 * x); SO.환불W += Math.round(o.환불금액 * x); });
+  // 자금 흐름: 알리페이(입금 자금 관련분만) 월말 잔액 + 광고 계정 월말 잔액 = 최종 잔액
+  const fund = () => {
+    const a = S.shots.find(s => s.종류 === '알리페이 정산' && (!m || String(s.기간).startsWith(m))); if (!a) return ph('자금 흐름');
+    const V = J(a.요약), am = String(a.기간).slice(0, 7), g = G.월.find(r => r.월 === am) || {잔액: 0, 잔액W: 0, 충전: 0, 입금잔액: 0, 입금잔액W: 0};
+    const x = g.입금잔액 > 0 ? g.입금잔액W / g.입금잔액 : rateOn(S.fx, endOf(am)), aw = Math.round(V.잔액 * x);
+    const tr = (t, v, b) => `<tr${b ? ' class="tot"' : ''}><td>${t}</td><td class=n>${v == null ? '' : fmt(v, 2)}</td></tr>`;
+    return `<h2>자금 흐름 · ${am}</h2><div class="kpi k4">${card('입금', V.입금, null, esc(a.기간))}${card('알리페이 잔액', V.잔액, aw, endOf(am) + ' 기준')}${card('광고 계정 잔액', g.잔액, g.잔액W, endOf(am) + ' 기준')}${card('최종 잔액', V.잔액 + g.잔액, aw + g.잔액W, '알리페이 + 광고 계정')}</div>
+    <div class="grid"><div class="card"><h3>대조 (¥)</h3><table>${tr('알리페이 이월', V.이월)}${tr('입금', V.입금)}${tr('광고 계정 충전', -V.광고충전)}${tr('수수료', -V.수수료)}${tr('물류비', -V.물류비)}${tr('기타 출금', -V.기타출금)}${tr('알리페이 잔액', V.잔액, 1)}${tr('광고 계정 잔액', g.잔액)}${tr('최종 잔액', V.잔액 + g.잔액, 1)}
+      ${tr('충전 대조 차이 (알리페이 출금 − 광고 계정 충전)', V.광고충전 - g.충전)}</table></div>
+      <div class="card"><h3>알리페이 거래 내역</h3><table><tr><th>일시</th><th>구분</th><th class=n>금액 ¥</th><th class=n>잔액 ¥</th><th>상대</th></tr>${(V.rows || []).slice().reverse().map(r => `<tr><td>${esc(r.시각)}</td><td>${esc({광고충전: '광고 계정 충전'}[r.구분] || r.구분)}</td><td class=n>${fmt(r.금액, 2)}</td><td class=n>${fmt(r.잔액, 2)}</td><td>${esc(r.상대)}</td></tr>`).join('')}</table></div></div>
+    <div class="card" style="margin-top:12px"><h3>알리페이 화면 캡처 <span class="mute" style="font-weight:400">· ${esc(String(a.일시))} 수집</span></h3><div class="shots">${[].concat(J(a.파일 || '[]')).map(f => `<div class="img shot" data-f="${esc(f)}"><span class="sk" style="width:100%;height:100%"></span></div>`).join('')}</div></div>`;
+  };
   $('#main').innerHTML = `<div class="bar noprint">기간 <select id="cm2"><option value="">전체 누적</option>${months.map(x => `<option ${x === m ? 'selected' : ''}>${x}</option>`).join('')}</select><button class="s" onclick="print()">PDF 저장</button></div>
   <h2>마케팅비 (만상대)${m ? ' · ' + m : ' · 누적'}</h2>
   <div class="kpi k4">${card('이월 잔액', L && L.이월, L && L.이월W, L ? (m || G.월[0].월) + '-01 기준' : '')}${card('충전', L && L.충전, L && L.충전W, '')}${card('사용', L && L.사용, L && L.사용W, days ? days + '일 · ' + range(P.일.map(d => d.일)) : '')}${card('잔액', L && L.잔액, L && L.잔액W, L ? endOf(m || lastM) + ' 기준' : '')}</div>
@@ -341,7 +353,7 @@ function cost() {
     <div class="card"><h3>주간 광고 소진</h3><table><tr><th>주(월~일)</th><th class=n>¥</th><th class="n w">₩</th></tr>${P.주.slice().reverse().map(w => `<tr><td>${w.주} ~</td><td class=n>${fmt(w.소진, 2)}</td><td class="n w">${fmt(w.소진W)}</td></tr>`).join('') || '<tr><td colspan=3 class=mute>없음</td></tr>'}</table></div></div>
   <h2>광고비 화면 캡처</h2><div id="shots">${shots.map(s => `<div class="card" style="margin-bottom:12px"><h3>${esc(s.기간)} <span class="mute" style="font-weight:400">· ${esc(String(s.일시))} 수집</span></h3>
     <div class="shots">${[].concat(J(s.파일 || '[]')).map(f => `<div class="img shot" data-f="${esc(f)}"><span class="sk" style="width:100%;height:100%"></span></div>`).join('')}</div></div>`).join('') || '<div class="card mute">없음</div>'}</div>
-  ${ph('알리페이 정산')}${sales ? `<h2>판매내역</h2><div class="kpi k4">${cnt('주문 건수', fmt(SV.건수) + '건')}${cnt('판매 수량', fmt(SV.수량) + '개')}${card('결제금액', SV.결제금액, SO.결제W, esc(sales.기간))}${card('환불금액', SV.환불금액, SO.환불W, esc(String(sales.일시)) + ' 수집')}</div>` : ph('판매내역')}`;
+  ${fund()}${sales ? `<h2>판매내역</h2><div class="kpi k4">${cnt('주문 건수', fmt(SV.건수) + '건')}${cnt('판매 수량', fmt(SV.수량) + '개')}${card('결제금액', SV.결제금액, SO.결제W, esc(sales.기간))}${card('환불금액', SV.환불금액, SO.환불W, esc(String(sales.일시)) + ' 수집')}</div>` : ph('판매내역')}`;
   $('#cm2').onchange = e => { S.cMonth = e.target.value; cost(); };
   $('#axl').onclick = () => { const H = ['월', '입금(¥)', '입금(₩)', '충전(¥)', '충전(₩)', '사용(¥)', '사용(₩)', '광고 계정 잔액(¥)', '광고 계정 잔액(₩)', '입금 계좌 잔액(¥)', '입금 계좌 잔액(₩)'], r2 = v => Math.round(v * 100) / 100;
     const ws = XLSX.utils.aoa_to_sheet([H, ...G.월.map(r => [r.월, r2(r.입금), r.입금W, r2(r.충전), r.충전W, r2(r.사용), r.사용W, r2(r.잔액), r.잔액W, r2(r.입금잔액), r.입금잔액W])]), wb = XLSX.utils.book_new();
@@ -398,7 +410,8 @@ function upload() {
     }
     const text = wb.SheetNames.map(n => XLSX.utils.sheet_to_csv(wb.Sheets[n])).join('\n');
     const ids = [...new Set(text.match(/\d{15,20}/g) || [])]; if (!ids.length) throw new Error('주문번호를 찾지 못함');
-    return {kind: 'internal', label: '내부구매', ids, summary: `주문번호 ${fmt(ids.length)}건`}; });
+    const hit = S.orders.filter(o => ids.includes(o.주문번호)), miss = ids.length - new Set(hit.map(o => o.주문번호)).size;
+    return {kind: 'internal', label: '내부구매', ids, summary: `주문번호 ${fmt(ids.length)}건 · Tmall 주문과 일치 ${fmt(ids.length - miss)}건 · ¥${fmt(hit.reduce((s, o) => s + o.결제금액, 0), 2)}${miss ? ` · 주문 데이터에 없음 ${miss}건` : ''}`}; });
   if (P) {
     $('#ucancel').onclick = () => { S.pending = null; upload(); };
     $('#usave').onclick = async () => { try { await api('upload', {kind: P.kind, file: P.file, summary: P.summary, rows: P.rows, ids: P.ids});
