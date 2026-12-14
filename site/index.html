@@ -207,7 +207,7 @@ async function start() {
   if (!S.user) skeleton();
   try { await load(); } catch (x) { return authView('login', S.token ? x.message : ''); }
   $('#auth').hidden = true; $('#app').hidden = false; $('#who').textContent = S.user.이름 + (S.user.권한 === 'admin' ? ' (관리자)' : '');
-  const groups = [['현황', [['report','실적 리포트'],['target','목표 대비'],['cost','비용']]], ['등록·추출', [['ship','출고지시'],['upload','주문·출고'],['register','판매등록(ERP)'],['orders','주문리스트']]]];
+  const groups = [['현황', [['report','실적 리포트'],['cost','비용']]], ['등록·추출', [['ship','출고지시'],['upload','주문·출고'],['register','판매등록(ERP)'],['orders','주문리스트']]]];
   $('#nav').innerHTML = groups.map(([g, t]) => `<div class="ng">${g}</div>` + t.map(([k, v]) => `<button data-t="${k}" class="${k === S.tab ? 'on' : ''}">${v}</button>`).join('')).join('')
     + (S.user.권한 === 'admin' ? `<button data-t="admin" class="top ${S.tab === 'admin' ? 'on' : ''}">관리자</button>` : '');
   $('#nav').querySelectorAll('button').forEach(b => b.onclick = () => { S.tab = b.dataset.t; start2(); });
@@ -221,30 +221,14 @@ function skeleton() {
   <div class="kpi">${`<div>${b('50%', 13)}${b('80%', 24)}${b('35%', 12)}</div>`.repeat(6)}</div>
   <div class="grid"><div class="card">${b('120px', 14)}${b('100%', 220)}</div><div class="card">${b('100px', 14)}${b('100%', 220)}</div></div>`;
 }
-function start2() { $('#nav').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t === S.tab)); ({report, target, cost, upload, register, match, orders: orderList, ship, admin})[S.tab](); }
+function start2() { $('#nav').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t === S.tab)); ({report, cost, upload, register, match, orders: orderList, ship, admin})[S.tab](); }
 
-/* ---------- 실적 리포트 ---------- */
-function report() {
-  const paid = S.orders.filter(o => o.결제일), months = [...new Set(paid.map(o => o.결제일.slice(0,7)))].sort().reverse();
-  const m = S.rMonth && months.includes(S.rMonth) ? S.rMonth : '';
-  const all = paid.filter(o => o.결제일.startsWith(m)), inn = all.filter(o => o.내부구매), os = all.filter(o => !o.내부구매);
-  const sum = (a, f) => a.reduce((s, o) => s + f(o), 0);
+/* ---------- 실적 리포트: 선택 월 복종 구성비·TOP5·주간 실적 ---------- */
+function salesDetail(m) {
+  const paid = S.orders.filter(o => o.결제일);
+  const os = paid.filter(o => o.결제일.startsWith(m) && !o.내부구매);
   const refunded = o => o.환불상태 === '환불완료' ? o.환불금액 : 0;
   const krw = (o, v) => Math.round(v * rateOn(S.fx, o.결제일)); // 결제일 CNH 매매기준율
-  const pay = sum(os, o => o.결제금액), payW = sum(os, o => krw(o, o.결제금액)), ref = sum(os, refunded), refW = sum(os, o => krw(o, refunded(o)));
-  const regs = S.regs.filter(r => r.일자.startsWith(m));
-  const card = (a, y, w, c) => `<div><small>${a}</small><strong>¥${fmt(y)}</strong><strong class="w">₩${fmt(w)}</strong><em>${c}</em></div>`;
-  $('#main').innerHTML = `<div class="bar noprint">기간 <select id="rm"><option value="">전체 누적</option>${months.map(x => `<option ${x === m ? 'selected' : ''}>${x}</option>`).join('')}</select>
-    <button class="s" onclick="print()">PDF 저장</button></div>
-  <h2>판매 실적 요약${m ? ' · ' + m : ' · 누적'}</h2>
-  <div class="kpi k4">${card('결제금액', pay, payW, fmt(os.length) + '건')}${card('환불', ref, refW, fmt(os.filter(refunded).length) + '건')}${card('순매출', pay - ref, payW - refW, fmt(sum(os.filter(o => !refunded(o)), o => o.수량)) + '개')}${card('ERP 판매등록', sum(regs, r => r.CNY), sum(regs, r => r.실판매금액), fmt(sum(regs, r => r.수량)) + '개 (순)')}</div>
-  ${inn.length ? `<p class="note">※ 리뷰용 내부구매 ${fmt(sum(inn, o => o.수량))}개 · ¥${fmt(sum(inn, o => o.결제금액))} (₩${fmt(sum(inn, o => krw(o, o.결제금액)))}) 실적 제외</p>` : ''}
-  <div class="grid" style="margin-top:12px">
-    <div class="card"><h3>주간 결제금액 추이 (¥)</h3><div id="line"></div></div>
-    <div class="card"><h3>복종별 결제금액 구성비</h3><div id="pie"></div></div></div>
-  <h2>판매수량 TOP5</h2><div class="top" id="top"></div>
-  <h2>주간 실적</h2><div class="wrap"><table id="wk"></table></div>`;
-  $('#rm').onchange = e => { S.rMonth = e.target.value; report(); };
   // 주간
   const W = {}; os.forEach(o => { const k = weekOf(o.결제일), w = W[k] = W[k] || {주: k, 결제:0, 환불:0, 건:0, 순W:0};
     w.결제 += o.결제금액; w.건++; w.환불 += refunded(o); w.순W += krw(o, o.결제금액) - krw(o, refunded(o)); });
@@ -252,7 +236,6 @@ function report() {
   const wkName = k => { const a = new Date(k + 'T00:00:00'), e = new Date(a); e.setDate(a.getDate() + 6); const md = d => String(d.getMonth() + 1).padStart(2, '0') + '/' + String(d.getDate()).padStart(2, '0');
     return `${e.getMonth() + 1}월 ${Math.ceil(e.getDate() / 7)}주차 (${md(a)}~${md(e)})`; };
   const wk = Object.values(W).sort((a,b) => a.주.localeCompare(b.주));
-  lineChart('#line', wk.map(w => w.주.slice(5)), [['결제금액', wk.map(w => w.결제), '#1F3A5C']]);
   // 복종 = 상품기초정보 복종명, 없으면 품번 5~6번째 글자 (허브 기준)
   const SUB = {BP: '백팩', CB: '크로스백', MB: '메신저백', PB: '파우치', TB: '토트백', EB: '에코백'}, C = ['#1F3A5C', '#4A78C2', '#86A7DB', '#B9CBEA', '#6B7A99', '#C9CED6'];
   const cat = {}; os.forEach(o => { const k = S.sub[o.품번] || SUB[String(o.품번).slice(4, 6)] || '기타'; cat[k] = (cat[k] || 0) + o.결제금액; });
@@ -298,8 +281,8 @@ function pieChart(sel, d) {
     ${d.map(([k,v,c],i) => `<rect x=196 y=${62+i*30} width=12 height=12 rx=2 fill="${c}"/><text class=lg x=214 y=${72+i*30}>${k} ${(v/tot*100).toFixed(1)}%</text><text x=214 y=${86+i*30}>¥${fmt(v)}</text>`).join('')}</svg>`;
 }
 
-/* ---------- 목표 대비 실적 ---------- */
-function target() {
+/* ---------- 실적 리포트 (목표 대비 기준) ---------- */
+function report() {
   const fee = S.cfg.비용, tg = S.cfg.목표 || {};
   if (!fee || !Object.keys(tg).length) { $('#main').innerHTML = `<h2>목표 대비 실적</h2><div class="card">관리 탭에서 매출목표·비용률 등록 필요</div>`; return; }
   const all = monthlyPerf(S.orders, S.fx, tg, fee, S.cost, today().slice(0, 7), Object.fromEntries(adsLedger(S.ads, S.fx, S.cfg.입금 || []).월.map(r => [r.월, r.사용W])));
@@ -312,19 +295,22 @@ function target() {
   const upto = rs.filter(r => r.월 <= m), cumT = sum(upto, '목표'), cumS = sum(upto, '순매출');
   $('#main').innerHTML = `<div class="bar noprint">연도 <select id="ty">${years.map(x => `<option ${x === y ? 'selected' : ''}>${x}</option>`).join('')}</select> 월 <select id="tm">${months.map(x => `<option value="${x}" ${x === m ? 'selected' : ''}>${+x.slice(5)}월</option>`).join('')}</select><button class="s" onclick="print()">PDF 저장</button></div>
   <h2>${y}년 목표 대비 실적</h2>
-  <div class="kpi k8">${card('연간 목표', '₩' + fmt(T.목표), '')}${card('순매출(연간)', '₩' + fmt(T.순매출), '')}${card('달성률(연간)', pct(T.목표 ? T.순매출 / T.목표 : null), '')}${card(`${M} 목표`, '₩' + fmt(C.목표), '')}${card(`순매출(${M})`, '₩' + fmt(C.순매출), '')}${card(`달성률(${M})`, pct(C.목표 ? C.순매출 / C.목표 : null), '')}${card('택가 대비 할인율', pct(T.택가 ? 1 - T.결제 / T.택가 : null), '연간')}${card(`예상 판매손익(${M})`, C.손익 === null ? '-' : won(C.손익), '손익률 ' + pct(C.순매출 && C.손익 !== null ? C.손익 / C.순매출 : null))}</div>
+  <div class="kpi k8">${card('연간 목표', '₩' + fmt(T.목표), '')}${card('순매출(연간)', '₩' + fmt(T.순매출), '')}${card('달성률(연간)', pct(T.목표 ? T.순매출 / T.목표 : null), '')}${card('택가 대비 할인율', pct(T.택가 ? 1 - T.결제 / T.택가 : null), '연간')}${card(`${M} 목표`, '₩' + fmt(C.목표), '')}${card(`순매출(${M})`, '₩' + fmt(C.순매출), '')}${card(`달성률(${M})`, pct(C.목표 ? C.순매출 / C.목표 : null), '')}${card(`예상 판매손익(${M})`, C.손익 === null ? '-' : won(C.손익), '손익률 ' + pct(C.순매출 && C.손익 !== null ? C.손익 / C.순매출 : null))}</div>
   <div class="grid g12"><div class="card"><h3>누계 목표·실적 (만원) · ${M}까지</h3><div id="tc"></div></div><div class="card"><h3>주간 목표·순매출 (만원) · 달성률</h3><div id="tl"></div></div></div>
+  <div class="grid"><div class="card"><h3>주간 실적 · ${M}</h3><div class="wrap"><table id="wk"></table></div></div><div class="card"><h3>복종별 결제금액 구성비 · ${M}</h3><div id="pie"></div></div></div>
+  <h2>판매수량 TOP5 · ${M}</h2><div class="top" id="top"></div>
   <h2>월별 실적·예상 판매손익 (원)</h2><div class="wrap"><table><tr><th>월</th><th class=n>목표</th><th class=n>순매출</th><th class=n>달성률</th><th class=n>할인율</th><th class=n>TP 비용</th><th class=n>마케팅비</th><th class=n>상품원가</th><th class=n>예상 판매손익</th><th class=n>손익률</th></tr>
   ${rs.map(r => `<tr><td>${r.월}</td><td class=n>${fmt(r.목표)}</td><td class=n>${fmt(r.순매출)}</td><td class=n>${pct(r.달성률)}</td><td class=n>${pct(r.할인율)}</td>${r.손익 === null ? '<td colspan=5></td>' : `<td class=n>${fmt(r.TP)}</td><td class=n>${fmt(r.마케팅)}</td><td class=n>${fmt(r.원가)}</td><td class="n ${r.손익 < 0 ? 'ng' : ''}">${fmt(r.손익)}</td><td class=n>${pct(r.순매출 ? r.손익 / r.순매출 : null)}</td>`}</tr>`).join('')}
   <tr><th>합계</th><th class=n>${fmt(T.목표)}</th><th class=n>${fmt(T.순매출)}</th><th class=n>${pct(T.목표경과 ? T.순매출 / T.목표경과 : null)}</th><th class=n>${pct(T.택가 ? 1 - T.결제 / T.택가 : null)}</th><th class=n>${fmt(sum(live, 'TP'))}</th><th class=n>${fmt(sum(live, '마케팅'))}</th><th class=n>${fmt(sum(live, '원가'))}</th><th class=n>${fmt(T.손익)}</th><th class=n>${pct(T.순매출 ? T.손익 / T.순매출 : null)}</th></tr></table></div>`;
-  $('#ty').onchange = e => { S.tYear = e.target.value; S.tMonth = null; target(); };
-  $('#tm').onchange = e => { S.tMonth = e.target.value; target(); };
+  $('#ty').onchange = e => { S.tYear = e.target.value; S.tMonth = null; report(); };
+  $('#tm').onchange = e => { S.tMonth = e.target.value; report(); };
   const mil = v => Math.round(v / 1e4);
   // 주간: 그 해 첫 달 1일부터 조회월 말일까지(오늘이 그 사이면 오늘까지)
   const first = rs[0].월 + '-01', end = ymd(new Date(+m.slice(0, 4), +m.slice(5), 0));
   const wk = weeklyPerf(S.orders, S.fx, tg, first, end < today() ? end : today() < first ? end : today());
   barChart('#tc', [['연간 목표', mil(T.목표), '#A29B89'], ['누계 목표', mil(cumT), '#6b8fc7'], ['누계 실적', mil(cumS), '#1F3A5C', '달성률 ' + pct(cumT ? cumS / cumT : null)]]);
   lineChart('#tl', wk.map(w => w.주.slice(5).replace('-', '/')), [['주간 목표', wk.map(w => mil(w.목표)), '#A29B89'], ['주간 순매출', wk.map(w => mil(w.순매출)), '#1F3A5C']], wk.map(w => pct(w.달성률)));
+  salesDetail(m);
 }
 
 /* ---------- 비용·정산 (예약 작업이 매주 수집한 금액·캡처) ---------- */
