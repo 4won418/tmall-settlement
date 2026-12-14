@@ -56,6 +56,8 @@ function doPost(e) {
     if (a === 'resetRequest') return out_(resetRequest_(req));
     if (a === 'resetConfirm') return out_(resetConfirm_(req));
     if (a === 'ingest') return out_(withLock_(() => ingest_(req)));
+    if (a === 'ticket' || a === 'pull') return out_(stageKey_(req) || (a === 'ticket' ? ticket_() : pull_(req.ticket)));
+    if (a === 'stage') return out_(stage_(req));
     const u = auth_(req.token); if (!u) return out_({ ok: false, error: '로그인이 필요합니다', auth: false });
     if (a === 'me') return out_({ ok: true, user: pub_(u) });
     if (a === 'data') return out_(data_(u));
@@ -255,6 +257,24 @@ function ingest_(r) {
   const r1 = s.getLastRow() + 1; s.getRange(r1, 1).setNumberFormat('@');
   s.getRange(r1, 1, 1, 6).setValues([[id, new Date(), INGEST_KIND[r.kind], String(r.period || ''), JSON.stringify(r.summary || {}), JSON.stringify(files)]]);
   log_('자동 수집', INGEST_KIND[r.kind], `${r.period || ''} · 캡처 ${files.length}장`); return { ok: true, id, files: files.length };
+}
+// 파일 중계: 千牛 페이지가 받은 엑셀을 일회용 번호(10분)로 드라이브에 잠시 올리고, PC 도구가 수집 키로 내려받은 뒤 삭제
+// (외부 페이지에 수집 키를 넣지 않으려는 구조, 번호는 1회 업로드만 허용)
+function stageKey_(r) { const key = PropertiesService.getScriptProperties().getProperty('INGEST_KEY'); return !key || r.key !== key ? { ok: false, error: '수집 키가 맞지 않습니다' } : null; }
+function ticket_() { const t = Utilities.getUuid().replace(/-/g, ''); CacheService.getScriptCache().put('stage_' + t, 'open', 600); return { ok: true, ticket: t }; }
+function stage_(r) {
+  const c = CacheService.getScriptCache(), k = 'stage_' + String(r.ticket || '');
+  if (c.get(k) !== 'open') return { ok: false, error: '번호가 없거나 만료됨' };
+  const data = String(r.data || ''); if (!data || data.length > 8e6) return { ok: false, error: '파일 없음 또는 너무 큼' };
+  const it = DriveApp.getFoldersByName(SHOT_FOLDER), dir = it.hasNext() ? it.next() : DriveApp.createFolder(SHOT_FOLDER);
+  const f = dir.createFile(Utilities.newBlob(Utilities.base64Decode(data), 'application/octet-stream', 'stage_' + String(r.name || 'file').replace(/[^\w.\-]/g, '').slice(0, 80)));
+  c.put(k, f.getId(), 600); return { ok: true, size: f.getSize() };
+}
+function pull_(t) {
+  const c = CacheService.getScriptCache(), k = 'stage_' + String(t || ''), id = c.get(k);
+  if (!id || id === 'open') return { ok: false, error: '올라온 파일 없음' };
+  const f = DriveApp.getFileById(id), out = { ok: true, name: f.getName().replace(/^stage_/, ''), data: Utilities.base64Encode(f.getBlob().getBytes()) };
+  f.setTrashed(true); c.remove(k); return out;
 }
 // 캡처 보기: 수집 시트에 기록된 파일만 (임의 드라이브 파일 열람 방지)
 function shot_(fid) {
