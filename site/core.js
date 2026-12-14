@@ -182,13 +182,13 @@ function weeklyPerf(orders, rates, targets, from, to) {
 // 광고 월별 원장. 돈의 흐름: 입금 계좌(입금, deposits) → 충전 → 광고 계정 → 사용(소진)
 // ¥: 광고 계정은 명세의 거래 후 잔액(키 = 기록 시각 순), 입금 계좌는 입금 − 충전 누계
 // ₩: 입금 환율을 선입선출로 충전에 넘기고, 충전분을 다시 선입선출로 사용에 넘김. 입금 내역이 모자라면 그 날 환율
-// deposits: [{일, 금액, 환율}] · 반환 {월: [{월, 이월, 충전, 사용, 잔액, 입금이월, 입금, 입금잔액 + 각 W}], rows: 소진 거래에 W(원화) 표시}
+// deposits: [{일, 인보이스일, 금액, 환율}] (환율 비면 인보이스일, 없으면 입금일 환율) · 반환 {월: [{월, 이월, 충전, 사용, 잔액, 입금이월, 입금, 입금잔액 + 각 W}], rows: 소진 거래에 W(원화) 표시}
 function adsLedger(ads, rates, deposits = []) {
   const tx = ads.slice().sort((a, b) => String(a.키).localeCompare(String(b.키))), dep = [], lots = [], M = {}, rows = [];
   const W = q => Math.round(q.reduce((s, l) => s + l.left * l.rate, 0));
   // 앞 lot부터 v만큼 꺼냄 → [{left: 양, rate}] (모자라면 fb 환율)
   const take = (q, v, fb) => { const out = []; while (v > 1e-9 && q.length) { const l = q[0], t = Math.min(v, l.left); out.push({left: t, rate: l.rate}); l.left -= t; v -= t; if (l.left <= 1e-9) q.shift(); } if (v > 1e-9) out.push({left: v, rate: fb}); return out; };
-  const ev = [...deposits.filter(d => d.일 && +d.금액 > 0).map(d => ({키: d.일 + ' 00:00:00', 교역일: d.일, 구분: '입금', 금액: +d.금액, 환율: +d.환율 || rateOn(rates, d.일)})), ...tx].sort((a, b) => String(a.키).localeCompare(String(b.키)));
+  const ev = [...deposits.filter(d => d.일 && +d.금액 > 0).map(d => ({키: d.일 + ' 00:00:00', 교역일: d.일, 구분: '입금', 금액: +d.금액, 환율: +d.환율 || rateOn(rates, d.인보이스일 || d.일)})), ...tx].sort((a, b) => String(a.키).localeCompare(String(b.키)));
   const open = tx.length ? +tx[0].잔액 + (tx[0].구분 === '충전' ? -tx[0].금액 : +tx[0].금액) : 0;
   if (open > 0.005) lots.push({left: open, rate: rateOn(rates, tx[0].교역일)}); // 명세 시작 전부터 있던 광고 잔액
   let bal = open, dbal = 0;
