@@ -351,8 +351,8 @@ function cost() {
   const fundB = () => { const {g, aw, 광고, 광고W} = fundV(AV, am);
     return `<div class="kpi" style="grid-template-columns:repeat(5,1fr)">${card('입금', AV.입금, null, esc(A.기간))}${card('총 광고 사용액', 광고, 광고W, '만상대 + 서비스비')}${card('알리페이 잔액', AV.잔액, aw, endOf(am) + ' 기준')}${card('광고 계정 잔액', g.잔액, g.잔액W, endOf(am) + ' 기준')}${card('최종 잔액', AV.잔액 + g.잔액, aw + g.잔액W, '알리페이 + 광고 계정')}</div>
     <div class="card" style="margin-top:12px"><h3>항목별 요약</h3>${fundT(AV, am)}</div>`; };
-  const adsB = (cid, xl) => `<div class="kpi k4">${card('이월 잔액', L && L.이월, L && L.이월W, L ? (m || G.월[0].월) + '-01 기준' : '')}${card('충전', L && L.충전, L && L.충전W, '')}${card('사용', L && L.사용, L && L.사용W, days ? days + '일 · ' + range(P.일.map(d => d.일)) : '')}${card('잔액', L && L.잔액, L && L.잔액W, L ? endOf(m || lastM) + ' 기준' : '')}</div>
-  <div class="card" style="margin-top:12px"><h3>월별 광고비 계정${xl ? ' <button class="s noprint" id="axl" style="float:right">엑셀 다운로드</button>' : ''}</h3>${tblOf(m ? G.월.filter(r => r.월 <= m) : G.월)}</div>
+  const adsB = cid => `<div class="kpi k4">${card('이월 잔액', L && L.이월, L && L.이월W, L ? (m || G.월[0].월) + '-01 기준' : '')}${card('충전', L && L.충전, L && L.충전W, '')}${card('사용', L && L.사용, L && L.사용W, days ? days + '일 · ' + range(P.일.map(d => d.일)) : '')}${card('잔액', L && L.잔액, L && L.잔액W, L ? endOf(m || lastM) + ' 기준' : '')}</div>
+  <div class="card" style="margin-top:12px"><h3>월별 광고비 계정</h3>${tblOf(m ? G.월.filter(r => r.월 <= m) : G.월)}</div>
   <div class="grid"><div class="card"><h3>일별 광고 소진 (¥)</h3><div id="${cid}"></div></div>
     <div class="card"><h3>주간 광고 소진</h3><table><tr><th>주(월~일)</th><th class=n>¥</th><th class="n w">₩</th></tr>${P.주.slice().reverse().map(w => `<tr><td>${w.주} ~</td><td class=n>${fmt(w.소진, 2)}</td><td class="n w">${fmt(w.소진W)}</td></tr>`).join('') || '<tr><td colspan=3 class=mute>없음</td></tr>'}</table></div></div>`;
   const chart = sel => lineChart(sel, P.일.map(d => d.일.slice(5).replace('-', '/')), [['소진', P.일.map(d => Math.round(d.소진)), '#1F3A5C']]);
@@ -369,21 +369,43 @@ function cost() {
   // 화면 순서: 1 자금 흐름(요약) → 2 만상대 → 3 서비스비 → 4 알리페이 거래 내역 → 판매내역 → 알리페이 캡처
   let hn = 0; const H = t => `<h2>${++hn}. ${t}</h2>`;
   const fund = () => A ? H('자금 흐름 · ' + am) + fundB() : H('자금 흐름') + '<div class="card mute">수집 전</div>';
-  const ads = () => `${H('마케팅비 (만상대)' + (m ? ' · ' + m : ' · 누적'))}${adsB('adl', 1)}
+  const ads = () => `${H('마케팅비 (만상대)' + (m ? ' · ' + m : ' · 누적'))}${adsB('adl')}
   <div class="card" style="margin-top:12px"><h3>광고비 화면 캡처</h3><div id="shots">${shots.map(s => `<div style="margin-bottom:12px"><div class="mute">${esc(s.기간)} · ${esc(String(s.일시))} 수집</div>
     <div class="shots">${[].concat(J(s.파일 || '[]')).map(f => `<div class="img shot" data-f="${esc(f)}"><span class="sk" style="width:100%;height:100%"></span></div>`).join('')}</div></div>`).join('') || '<div class="mute">없음</div>'}</div></div>`;
   const svc = () => AV && AV.수수료 ? `${H('소비자 체험 향상 서비스비')}<div class="card">${svcT(A)}</div>` : '';
   const tx = () => AV ? `${H('알리페이 거래 내역')}<div class="card"><table><tr><th>일시</th><th>구분</th><th class=n>금액 ¥</th><th class=n>잔액 ¥</th><th>상대</th></tr>${(AV.rows || []).slice().reverse().map(r => `<tr><td>${esc(r.시각)}</td><td>${esc({광고충전: '광고 계정 충전', 수수료: '소비자 체험 향상 서비스비'}[r.구분] || r.구분)}</td><td class=n>${fmt(r.금액, 2)}</td><td class=n>${fmt(r.잔액, 2)}</td><td>${esc(r.상대)}</td></tr>`).join('')}</table></div>` : '';
   const sal = () => sales ? `${H('판매내역')}<div class="kpi k4">${cnt('주문 건수', fmt(SV.건수) + '건')}${cnt('판매 수량', fmt(SV.수량) + '개')}${card('결제금액', SV.결제금액, SO.결제W, esc(sales.기간))}${card('환불금액', SV.환불금액, SO.환불W, esc(String(sales.일시)) + ' 수집')}</div>` : H('판매내역') + '<div class="card mute">수집 전</div>';
   const cap = () => A ? `<h2>알리페이 화면 캡처</h2><div class="card"><div class="mute">${esc(A.기간)} · ${esc(String(A.일시))} 수집</div><div class="shots">${[].concat(J(A.파일 || '[]')).map(f => `<div class="img shot" data-f="${esc(f)}"><span class="sk" style="width:100%;height:100%"></span></div>`).join('')}</div></div>` : '';
-  $('#main').innerHTML = `<div class="bar noprint">기간 <select id="cm2"><option value="">전체 누적</option>${months.map(x => `<option ${x === m ? 'selected' : ''}>${x}</option>`).join('')}</select><button class="p" id="crp">리포트 받기</button></div>
+  $('#main').innerHTML = `<div class="bar noprint">기간 <select id="cm2"><option value="">전체 누적</option>${months.map(x => `<option ${x === m ? 'selected' : ''}>${x}</option>`).join('')}</select><button class="p" id="crp">리포트 받기</button><button class="s" id="axl">엑셀 다운로드</button></div>
   ${fund()}${ads()}${svc()}${tx()}${sal()}${cap()}`;
   $('#cm2').onchange = e => { S.cMonth = e.target.value; cost(); };
   $('#crp').onclick = async e => { e.target.disabled = true; try { await report(); } catch (x) { alert(x.message); } e.target.disabled = false; };
-  $('#axl').onclick = () => { const H = ['월', '입금(¥)', '입금(₩)', '충전(¥)', '충전(₩)', '사용(¥)', '사용(₩)', '광고 계정 잔액(¥)', '광고 계정 잔액(₩)', '소비자 체험 향상 서비스비(¥)', '소비자 체험 향상 서비스비(₩)', '기타 출금(¥)', '기타 출금(₩)', '입금 계좌 잔액(¥)', '입금 계좌 잔액(₩)'], r2 = v => Math.round(v * 100) / 100;
-    const ws = XLSX.utils.aoa_to_sheet([H, ...G.월.map(r => [r.월, r2(r.입금), r.입금W, r2(r.충전), r.충전W, r2(r.사용), r.사용W, r2(r.잔액), r.잔액W, r2(r.서비스비), r.서비스비W, r2(r.기타), r.기타W, r2(r.입금잔액), r.입금잔액W])]), wb = XLSX.utils.book_new();
-    ws['!cols'] = H.map((h, i) => ({wch: i ? 15 : 9})); XLSX.utils.book_append_sheet(wb, ws, '광고비 계정');
-    XLSX.writeFile(wb, `광고비_월별잔액_${today().slice(2).replace(/-/g, '')}.xlsx`); };
+  // 엑셀: 월별 항목별 요약(가로) + 선택 월 캡처(알리페이 → 만상대 → 서비스비)
+  $('#axl').onclick = async e => { e.target.disabled = true; try {
+    const al = S.shots.filter(s => s.종류 === '알리페이 정산'), ms = [...new Set(al.map(s => String(s.기간).slice(0, 7)))].sort().filter(x => !m || x <= m), X = m || ms[ms.length - 1];
+    if (!X) throw new Error('알리페이 정산 수집 전');
+    const r2 = v => v == null ? null : Math.round(v * 100) / 100, neg = v => v == null ? null : -v;
+    const cols = [['알리페이', '이월', (V, f) => [V.이월, f.k(V.이월)]], ['알리페이', '입금', (V, f) => [V.입금, f.k(V.입금)]], ['알리페이', '광고 계정 충전', (V, f) => [neg(V.광고충전), f.k(neg(V.광고충전))]],
+      ['알리페이', '소비자 체험 향상 서비스비', (V, f) => [neg(V.수수료), f.k(neg(V.수수료))]], ['알리페이', '물류비', (V, f) => [neg(V.물류비), f.k(neg(V.물류비))]], ['알리페이', '기타 출금', (V, f) => [neg(V.기타출금), f.k(neg(V.기타출금))]], ['알리페이', '알리페이 잔액', (V, f) => [V.잔액, f.aw]],
+      ['광고비 사용', '만상대 광고 사용', (V, f) => [f.g.사용, f.g.사용W]], ['광고비 사용', '소비자 체험 향상 서비스비', (V, f) => [V.수수료, f.k(V.수수료)]], ['광고비 사용', '광고비 소계', (V, f) => [f.광고, f.광고W]],
+      ['잔액', '광고 계정 잔액', (V, f) => [f.g.잔액, f.g.잔액W]], ['잔액', '최종 잔액', (V, f) => [V.잔액 + f.g.잔액, f.aw + f.g.잔액W]], ['잔액', '충전 대조 차이 (알리페이 출금 − 광고 계정 충전)', (V, f) => [V.광고충전 - f.g.충전, null]]];
+    const h1 = ['월'], h2 = [''], h3 = [''], merges = [{s: {r: 0, c: 0}, e: {r: 2, c: 0}}];
+    cols.forEach(([g, t], i) => { const c = 1 + i * 2; h1.push(!i || cols[i - 1][0] !== g ? g : '', ''); h2.push(t, ''); h3.push('¥', '₩'); merges.push({s: {r: 1, c}, e: {r: 1, c: c + 1}});
+      if (!i || cols[i - 1][0] !== g) merges.push({s: {r: 0, c}, e: {r: 0, c: c + cols.filter(x => x[0] === g).length * 2 - 1}}); });
+    const body = ms.map(am => { const V = J(al.find(s => String(s.기간).startsWith(am)).요약), f = fundV(V, am); return [am, ...cols.flatMap(([, , fn]) => { const [y, w] = fn(V, f); return [r2(y), w]; })]; });
+    // 캡처: 데이터 URL → 바이트·크기
+    const A2 = alOf(X), fa = A2 ? [].concat(J(A2.파일 || '[]')) : [], V2 = A2 ? J(A2.요약) : {}, si = V2.서비스비캡처 != null ? +V2.서비스비캡처 : -1;
+    const list = [...fa.filter((_, i) => i !== si).map(f => ['알리페이 계좌', f]), ...S.shots.filter(s => s.종류 === '광고비' && String(s.기간).includes(X)).flatMap(s => [].concat(J(s.파일 || '[]')).map(f => ['만상대 광고비 사용', f])), ...(si >= 0 && fa[si] ? [['소비자 체험 향상 서비스비', fa[si]]] : [])];
+    const pics = await Promise.all(list.map(async ([t, f]) => { const u = S.shotImg[f] = S.shotImg[f] || (await api('shot', {id: f}, true)).url, im = new Image(); im.src = u; await im.decode();
+      const k = Math.min(1, 1200 / im.naturalWidth); return {t, data: new Uint8Array(await (await fetch(u)).arrayBuffer()), ext: /png/.test(u.slice(0, 30)) ? 'png' : 'jpeg', w: Math.round(im.naturalWidth * k), h: Math.round(im.naturalHeight * k)}; }));
+    const aoa = [h1, h2, h3, ...body, []]; let row = aoa.length + 1;
+    pics.forEach(p => { aoa[row] = [p.t + ' · ' + X]; p.row = row + 1; p.col = 0; row += Math.ceil(p.h / 20) + 3; });
+    const ws = XLSX.utils.aoa_to_sheet(aoa); ws['!merges'] = merges; ws['!cols'] = [{wch: 9}, ...cols.flatMap(() => [{wch: 13}, {wch: 13}])];
+    body.forEach((r, i) => r.forEach((v, c) => { const a = XLSX.utils.encode_cell({r: i + 3, c}); if (c && ws[a]) ws[a].z = c % 2 ? '#,##0.00' : '#,##0'; }));
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, '광고비 정산');
+    const out = xlsxAddImages(XLSX, new Uint8Array(XLSX.write(wb, {bookType: 'xlsx', type: 'array'})), pics), l = document.createElement('a');
+    l.href = URL.createObjectURL(new Blob([new Uint8Array(out)], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})); l.download = `광고비_정산_${X}_${today().slice(2).replace(/-/g, '')}.xlsx`; l.click(); setTimeout(() => URL.revokeObjectURL(l.href), 5000);
+  } catch (x) { alert(x.message); } e.target.disabled = false; };
   chart('#adl');
   S.shotImg = S.shotImg || {};
   document.querySelectorAll('.shot[data-f]').forEach(async d => { const f = d.dataset.f;

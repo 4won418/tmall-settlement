@@ -220,4 +220,22 @@ function adsPerf(ads, rates, from, to) {
   return {...R, 일: Object.entries(R.일).sort().map(([d, v]) => ({일: d, 소진: v})), 주: Object.values(R.주).sort((a, b) => a.주.localeCompare(b.주))};
 }
 
-if (typeof module !== 'undefined') module.exports = {adsLedger, adsPerf, weeklyPerf, monthlyPerf, resolveInternal, isShipped, assignErpDates, pendingLines, toErpRow, mergeOrders, weekOf, parseRates, rateOn, ERP_COLS, refineTmall, parseErp, matchErp, ymd};
+// 엑셀(xlsx 바이트) 첫 시트에 그림 넣기. imgs: [{data: Uint8Array, ext: 'png'|'jpeg', row, col, w, h(px)}]
+function xlsxAddImages(X, bytes, imgs) {
+  if (!imgs.length) return bytes;
+  const z = X.CFB.read(bytes, {type: 'buffer'}), get = n => X.CFB.find(z, '/' + n), txt = n => new TextDecoder().decode(get(n).content);
+  const put = (n, v) => { const b = typeof v === 'string' ? new TextEncoder().encode(v) : v, e = get(n); if (e) e.content = b; else X.CFB.utils.cfb_add(z, n, b); };
+  const E = 9525, R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  imgs.forEach((m, i) => put(`xl/media/image${i + 1}.${m.ext}`, m.data));
+  put('xl/drawings/drawing1.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="${R}">${imgs.map((m, i) =>
+    `<xdr:oneCellAnchor><xdr:from><xdr:col>${m.col}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${m.row}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:ext cx="${m.w * E}" cy="${m.h * E}"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="${i + 2}" name="그림 ${i + 1}"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rId${i + 1}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${m.w * E}" cy="${m.h * E}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>`).join('')}</xdr:wsDr>`);
+  put('xl/drawings/_rels/drawing1.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${imgs.map((m, i) => `<Relationship Id="rId${i + 1}" Type="${R}/image" Target="../media/image${i + 1}.${m.ext}"/>`).join('')}</Relationships>`);
+  const rel = 'xl/worksheets/_rels/sheet1.xml.rels', dr = `<Relationship Id="rIdDr1" Type="${R}/drawing" Target="../drawings/drawing1.xml"/>`;
+  put(rel, get(rel) ? txt(rel).replace('</Relationships>', dr + '</Relationships>') : `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${dr}</Relationships>`);
+  put('xl/worksheets/sheet1.xml', txt('xl/worksheets/sheet1.xml').replace('</worksheet>', '<drawing r:id="rIdDr1"/></worksheet>'));
+  const ct = txt('[Content_Types].xml'), add = [...new Set(imgs.map(m => m.ext))].filter(e => !ct.includes(`Extension="${e}"`)).map(e => `<Default Extension="${e}" ContentType="image/${e}"/>`).join('');
+  put('[Content_Types].xml', ct.replace('<Override', add + '<Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/><Override'));
+  return X.CFB.write(z, {fileType: 'zip', type: 'array'});
+}
+
+if (typeof module !== 'undefined') module.exports = {xlsxAddImages, adsLedger, adsPerf, weeklyPerf, monthlyPerf, resolveInternal, isShipped, assignErpDates, pendingLines, toErpRow, mergeOrders, weekOf, parseRates, rateOn, ERP_COLS, refineTmall, parseErp, matchErp, ymd};
