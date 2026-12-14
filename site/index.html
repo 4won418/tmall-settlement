@@ -96,6 +96,7 @@ td button.s{height:28px;font-size:12px;padding:0 10px}
 #rpt{display:none}@page rpt{size:A4 landscape;margin:8mm 10mm 7mm}
 @media print{body.rpt>*:not(#app),body.rpt #app>*:not(#rpt){display:none!important}body.rpt #rpt{display:block}}
 #rpt .pg{page:rpt;width:277mm;height:194mm;display:flex;flex-direction:column;overflow:hidden;break-after:page}#rpt .pg:last-child{break-after:auto}
+#rpt *{-webkit-print-color-adjust:exact;print-color-adjust:exact}#rpt table{border:1.5px solid #1F3A5C}#rpt th,#rpt td{border:1px solid #C5CFDC;padding:5px 8px}#rpt th{background:#1F3A5C;color:#fff;font-size:12px}#rpt th.w{background:#3A5A82}#rpt td.w{background:#F3EEDF}
 #rpt h1{margin:0 0 6mm;font-size:24px;color:#1F3A5C}#rpt h2{margin:0 0 4mm;font-size:18px;color:#1F3A5C}#rpt table{font-size:12px}
 #rpt .pg img{flex:1;min-height:0;width:100%;object-fit:contain;object-position:top center;border:1px solid var(--line)}
 </style>
@@ -342,8 +343,8 @@ function cost() {
   const sales = S.shots.find(s => s.종류 === '판매내역' && (!m || String(s.기간).startsWith(m))), SV = sales ? J(sales.요약) : {};
   const [sf, st] = sales ? String(sales.기간).split(' ~ ') : [], SO = {결제W: 0, 환불W: 0};
   if (sales) S.orders.filter(o => o.주문일 >= sf && o.주문일 <= st).forEach(o => { const x = rateOn(S.fx, o.결제일 || o.주문일); SO.결제W += Math.round(o.결제금액 * x); SO.환불W += Math.round(o.환불금액 * x); });
-  const tbl = `<table class="hd2"><tr><th rowspan=2>월</th><th colspan=2 class=c>입금</th><th colspan=2 class=c>충전</th><th colspan=2 class=c>사용</th><th colspan=2 class=c>광고 계정 잔액</th><th colspan=2 class=c>소비자 체험 향상 서비스비</th><th colspan=2 class=c>기타 출금</th><th colspan=2 class=c>입금 계좌 잔액</th></tr><tr><th class=n>¥</th><th class="n w">₩</th><th class=n>¥</th><th class="n w">₩</th><th class=n>¥</th><th class="n w">₩</th><th class=n>¥</th><th class="n w">₩</th><th class=n>¥</th><th class="n w">₩</th><th class=n>¥</th><th class="n w">₩</th><th class=n>¥</th><th class="n w">₩</th></tr>
-    ${G.월.slice().reverse().map(r => `<tr><td>${r.월}</td><td class=n>${fmt(r.입금, 2)}</td><td class="n w">${fmt(r.입금W)}</td><td class=n>${fmt(r.충전, 2)}</td><td class="n w">${fmt(r.충전W)}</td><td class=n>${fmt(r.사용, 2)}</td><td class="n w">${fmt(r.사용W)}</td><td class=n>${fmt(r.잔액, 2)}</td><td class="n w">${fmt(r.잔액W)}</td><td class=n>${fmt(r.서비스비, 2)}</td><td class="n w">${fmt(r.서비스비W)}</td><td class=n>${fmt(r.기타, 2)}</td><td class="n w">${fmt(r.기타W)}</td><td class=n>${fmt(r.입금잔액, 2)}</td><td class="n w">${fmt(r.입금잔액W)}</td></tr>`).join('') || '<tr><td colspan=15 class=mute>없음</td></tr>'}</table>`;
+  const tblOf = W => `<table class="hd2"><tr><th rowspan=2>월</th><th colspan=2 class=c>입금</th><th colspan=2 class=c>충전</th><th colspan=2 class=c>사용</th><th colspan=2 class=c>광고 계정 잔액</th><th colspan=2 class=c>소비자 체험 향상 서비스비</th><th colspan=2 class=c>기타 출금</th><th colspan=2 class=c>입금 계좌 잔액</th></tr><tr><th class=n>¥</th><th class="n w">₩</th><th class=n>¥</th><th class="n w">₩</th><th class=n>¥</th><th class="n w">₩</th><th class=n>¥</th><th class="n w">₩</th><th class=n>¥</th><th class="n w">₩</th><th class=n>¥</th><th class="n w">₩</th><th class=n>¥</th><th class="n w">₩</th></tr>
+    ${W.slice().reverse().map(r => `<tr><td>${r.월}</td><td class=n>${fmt(r.입금, 2)}</td><td class="n w">${fmt(r.입금W)}</td><td class=n>${fmt(r.충전, 2)}</td><td class="n w">${fmt(r.충전W)}</td><td class=n>${fmt(r.사용, 2)}</td><td class="n w">${fmt(r.사용W)}</td><td class=n>${fmt(r.잔액, 2)}</td><td class="n w">${fmt(r.잔액W)}</td><td class=n>${fmt(r.서비스비, 2)}</td><td class="n w">${fmt(r.서비스비W)}</td><td class=n>${fmt(r.기타, 2)}</td><td class="n w">${fmt(r.기타W)}</td><td class=n>${fmt(r.입금잔액, 2)}</td><td class="n w">${fmt(r.입금잔액W)}</td></tr>`).join('') || '<tr><td colspan=15 class=mute>없음</td></tr>'}</table>`, tbl = tblOf(G.월);
   // 리포트 받기: 1쪽 월별 광고비 계정·자금 흐름, 2쪽 광고비 캡처(첫 장), 3쪽 알리페이 캡처, 4쪽 서비스비 → 인쇄(PDF 저장)
   const report = async () => {
     const rm = m || months[0], pick = k => S.shots.find(s => s.종류 === k && String(s.기간).startsWith(rm)), f0 = s => s && [].concat(J(s.파일 || '[]'))[0];
@@ -352,7 +353,7 @@ function cost() {
     const pg = (h, s, u) => `<section class="pg"><h2>${h}${s ? ' · ' + esc(s.기간) : ''}</h2>${u ? `<img src="${u}" alt="${h}">` : '<p class=mute>수집 전</p>'}</section>`;
     const AV = al ? J(al.요약) : null, fl = AV ? `<h2 style="margin-top:6mm">자금 흐름 · ${rm} (¥)</h2><div style="width:50%">${fundT(AV, gOf(rm))}</div>` : '';
     const sv = AV && AV.수수료 ? `<section class="pg"><h2>소비자 체험 향상 서비스비 · ${esc(al.기간)}</h2><div style="display:flex;gap:6mm;min-height:0;flex:1"><div style="width:40%">${svcT(al)}</div>${u3 ? `<img src="${u3}" alt="서비스비">` : ''}</div></section>` : '';
-    $('#rpt').innerHTML = `<section class="pg"><h1>${title}</h1><h2>월별 광고비 계정</h2>${tbl}${fl}</section>${pg('만상대 광고비 사용', ad, u1)}${pg('알리페이 계좌', al, u2)}${sv}`;
+    $('#rpt').innerHTML = `<section class="pg"><h1>${title}</h1><h2>월별 광고비 계정</h2>${tblOf(G.월.filter(r => r.월 <= rm))}${fl}</section>${pg('만상대 광고비 사용', ad, u1)}${pg('알리페이 계좌', al, u2)}${sv}`;
     await Promise.all([...$('#rpt').querySelectorAll('img')].map(i => i.decode().catch(() => {})));
     const t0 = document.title; document.title = title; document.body.classList.add('rpt'); print(); document.body.classList.remove('rpt'); document.title = t0;
   };
