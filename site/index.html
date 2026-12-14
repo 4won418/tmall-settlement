@@ -240,16 +240,19 @@ function report() {
   <h2>주간 실적</h2><div class="wrap"><table id="wk"></table></div>`;
   $('#rm').onchange = e => { S.rMonth = e.target.value; report(); };
   // 주간
-  const W = {}; os.forEach(o => { const k = weekOf(o.결제일), w = W[k] = W[k] || {주: k, 결제:0, 환불:0, 건:0};
-    w.결제 += o.결제금액; w.건++; w.환불 += refunded(o); });
+  const W = {}; os.forEach(o => { const k = weekOf(o.결제일), w = W[k] = W[k] || {주: k, 결제:0, 환불:0, 건:0, 순W:0};
+    w.결제 += o.결제금액; w.건++; w.환불 += refunded(o); w.순W += krw(o, o.결제금액) - krw(o, refunded(o)); });
+  // 주차: 허브와 같이 그 주 일요일이 속한 달 기준 (일요일 날짜 ÷ 7 올림)
+  const wkName = k => { const a = new Date(k + 'T00:00:00'), e = new Date(a); e.setDate(a.getDate() + 6); const md = d => String(d.getMonth() + 1).padStart(2, '0') + '/' + String(d.getDate()).padStart(2, '0');
+    return `${e.getMonth() + 1}월 ${Math.ceil(e.getDate() / 7)}주차 (${md(a)}~${md(e)})`; };
   const wk = Object.values(W).sort((a,b) => a.주.localeCompare(b.주));
   lineChart('#line', wk.map(w => w.주.slice(5)), [['결제금액', wk.map(w => w.결제), '#1F3A5C']]);
   // 복종 = 상품기초정보 복종명, 없으면 품번 5~6번째 글자 (허브 기준)
   const SUB = {BP: '백팩', CB: '크로스백', MB: '메신저백', PB: '파우치', TB: '토트백', EB: '에코백'}, C = ['#1F3A5C', '#4A78C2', '#86A7DB', '#B9CBEA', '#6B7A99', '#C9CED6'];
   const cat = {}; os.forEach(o => { const k = S.sub[o.품번] || SUB[String(o.품번).slice(4, 6)] || '기타'; cat[k] = (cat[k] || 0) + o.결제금액; });
   pieChart('#pie', Object.entries(cat).sort((a, b) => b[1] - a[1]).map(([k, v], i) => [k, v, C[i % C.length]]));
-  $('#wk').innerHTML = '<tr><th>주(월~일)</th><th class=n>주문건수</th><th class=n>결제금액</th><th class=n>환불</th><th class=n>순매출</th></tr>' +
-    wk.slice().reverse().map(w => `<tr><td>${w.주} ~</td><td class=n>${w.건}</td><td class=n>${fmt(w.결제,2)}</td><td class=n>${fmt(w.환불,2)}</td><td class=n>${fmt(w.결제 - w.환불,2)}</td></tr>`).join('');
+  $('#wk').innerHTML = '<tr><th>주차</th><th class=n>주문건수</th><th class=n>결제금액 ¥</th><th class=n>환불 ¥</th><th class=n>순매출 ¥</th><th class="n w">순매출 ₩</th></tr>' +
+    wk.slice().reverse().map(w => `<tr><td>${wkName(w.주)}</td><td class=n>${w.건}</td><td class=n>${fmt(w.결제,2)}</td><td class=n>${fmt(w.환불,2)}</td><td class=n>${fmt(w.결제 - w.환불,2)}</td><td class="n w">${fmt(w.순W)}</td></tr>`).join('');
   // TOP5 (내부구매·환불완료 제외)
   const g = {}; os.filter(o => !o.내부구매 && o.결제일 && o.환불상태 !== '환불완료').forEach(o => { const x = g[o.품번] = g[o.품번] || {품번: o.품번, 상품명: o.상품명, 수량: 0, 금액: 0}; x.수량 += o.수량; x.금액 += o.결제금액; });
   const t = Object.values(g).sort((a,b) => b.수량 - a.수량 || b.금액 - a.금액).slice(0,5);
