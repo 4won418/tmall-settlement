@@ -146,8 +146,8 @@ function resolveInternal(rows, orders, from, to) {
 }
 
 // 월별 목표 대비 실적·예상 판매손익 (내부구매 제외, 원화 = 결제일 CNH 매매기준율)
-// fee: {수수료(플랫폼+알리페이), TP율} 비율, TP고정 원/월, TP고정월 {월: 원} 월별 예외 · cost: {품번: 원가(V+)} · upto: 손익을 계산할 마지막 월 · ads: 광고비(소진 원화 = 마케팅비)
-function monthlyPerf(orders, rates, targets, fee, cost, upto, ads = []) {
+// fee: {수수료(플랫폼+알리페이), TP율} 비율, TP고정 원/월, TP고정월 {월: 원} 월별 예외 · cost: {품번: 원가(V+)} · upto: 손익을 계산할 마지막 월 · adsW: {월: 광고 사용 원화} = 마케팅비 (adsLedger)
+function monthlyPerf(orders, rates, targets, fee, cost, upto, adsW = {}) {
   const M = {}, get = k => M[k] = M[k] || {월: k, 목표: 0, 결제: 0, 택가: 0, 매출W: 0, 환불W: 0, 수량: 0, 원가: 0, 원가없음: 0};
   Object.keys(targets || {}).forEach(k => get(k).목표 = +targets[k] || 0);
   orders.filter(o => o.결제일 && !o.내부구매).forEach(o => {
@@ -158,7 +158,7 @@ function monthlyPerf(orders, rates, targets, fee, cost, upto, ads = []) {
   return Object.values(M).sort((a, b) => a.월.localeCompare(b.월)).map(m => {
     const 순매출 = m.매출W - m.환불W, live = m.월 <= upto;
     const 수수료 = Math.round(순매출 * (fee.수수료 ?? (fee.플랫폼 || 0) + (fee.알리페이 || 0))), 고정 = (fee.TP고정월 || {})[m.월] ?? fee.TP고정;
-    const TP = live ? Math.round(고정 + 순매출 * fee.TP율) : 0, 마케팅 = live ? adsPerf(ads, rates, m.월 + '-01', m.월 + '-31').소진W : 0;
+    const TP = live ? Math.round(고정 + 순매출 * fee.TP율) : 0, 마케팅 = live ? adsW[m.월] || 0 : 0;
     return {...m, 순매출, 달성률: m.목표 ? 순매출 / m.목표 : null, 할인율: m.택가 ? 1 - m.결제 / m.택가 : null,
       수수료, TP, 마케팅, 손익: live ? 순매출 - 수수료 - TP - 마케팅 - m.원가 : null};
   });
@@ -179,10 +179,40 @@ function weeklyPerf(orders, rates, targets, from, to) {
 }
 
 // 광고비(만상대 계정 명세): 구분 소진·충전, 원화 = 교역일 CNH 매매기준율 · from~to(교역일) 포함
+// 광고 월별 원장. 돈의 흐름: 입금 계좌(입금, deposits) → 충전 → 광고 계정 → 사용(소진)
+// ¥: 광고 계정은 명세의 거래 후 잔액(키 = 기록 시각 순), 입금 계좌는 입금 − 충전 누계
+// ₩: 입금 환율을 선입선출로 충전에 넘기고, 충전분을 다시 선입선출로 사용에 넘김. 입금 내역이 모자라면 그 날 환율
+// deposits: [{일, 금액, 환율}] · 반환 {월: [{월, 이월, 충전, 사용, 잔액, 입금이월, 입금, 입금잔액 + 각 W}], rows: 소진 거래에 W(원화) 표시}
+function adsLedger(ads, rates, deposits = []) {
+  const tx = ads.slice().sort((a, b) => String(a.키).localeCompare(String(b.키))), dep = [], lots = [], M = {}, rows = [];
+  const W = q => Math.round(q.reduce((s, l) => s + l.left * l.rate, 0));
+  // 앞 lot부터 v만큼 꺼냄 → [{left: 양, rate}] (모자라면 fb 환율)
+  const take = (q, v, fb) => { const out = []; while (v > 1e-9 && q.length) { const l = q[0], t = Math.min(v, l.left); out.push({left: t, rate: l.rate}); l.left -= t; v -= t; if (l.left <= 1e-9) q.shift(); } if (v > 1e-9) out.push({left: v, rate: fb}); return out; };
+  const ev = [...deposits.filter(d => d.일 && +d.금액 > 0).map(d => ({키: d.일 + ' 00:00:00', 교역일: d.일, 구분: '입금', 금액: +d.금액, 환율: +d.환율 || rateOn(rates, d.일)})), ...tx].sort((a, b) => String(a.키).localeCompare(String(b.키)));
+  const open = tx.length ? +tx[0].잔액 + (tx[0].구분 === '충전' ? -tx[0].금액 : +tx[0].금액) : 0;
+  if (open > 0.005) lots.push({left: open, rate: rateOn(rates, tx[0].교역일)}); // 명세 시작 전부터 있던 광고 잔액
+  let bal = open, dbal = 0;
+  ev.forEach(a => {
+    const k = String(a.교역일).slice(0, 7), v = +a.금액 || 0;
+    const m = M[k] = M[k] || {월: k, 이월: bal, 이월W: W(lots), 충전: 0, 충전W: 0, 사용: 0, 사용W: 0, 잔액: bal, 잔액W: W(lots), 입금이월: dbal, 입금이월W: W(dep), 입금: 0, 입금W: 0};
+    if (a.구분 === '입금') { dep.push({left: v, rate: a.환율}); dbal += v; m.입금 += v; m.입금W += Math.round(v * a.환율); }
+    else if (a.구분 === '충전') { const got = take(dep, v, rateOn(rates, a.교역일)); dbal -= v; lots.push(...got); m.충전 += v; m.충전W += Math.round(got.reduce((s, l) => s + l.left * l.rate, 0)); rows.push(a); }
+    else { const w = Math.round(take(lots, v, rateOn(rates, a.교역일)).reduce((s, l) => s + l.left * l.rate, 0)); m.사용 += v; m.사용W += w; rows.push({...a, W: w}); }
+    if (a.구분 !== '입금') bal = +a.잔액;
+    m.잔액 = bal; m.잔액W = W(lots); m.입금잔액 = dbal; m.입금잔액W = W(dep);
+  });
+  // 거래 없는 달도 이월 그대로 채움
+  const ks = Object.keys(M).sort(), out = [];
+  for (let d = ks[0]; d && d <= ks[ks.length - 1]; d = ymd(new Date(+d.slice(0, 4), +d.slice(5), 1)).slice(0, 7)) {
+    const p = out[out.length - 1]; out.push(M[d] || {월: d, 이월: p.잔액, 이월W: p.잔액W, 충전: 0, 충전W: 0, 사용: 0, 사용W: 0, 잔액: p.잔액, 잔액W: p.잔액W, 입금이월: p.입금잔액, 입금이월W: p.입금잔액W, 입금: 0, 입금W: 0, 입금잔액: p.입금잔액, 입금잔액W: p.입금잔액W});
+  }
+  return {월: out, rows};
+}
+
 function adsPerf(ads, rates, from, to) {
   const R = {소진: 0, 소진W: 0, 충전: 0, 충전W: 0, 일: {}, 주: {}};
   ads.filter(a => a.교역일 >= from && a.교역일 <= to).forEach(a => {
-    const v = +a.금액 || 0, w = Math.round(v * rateOn(rates, a.교역일)), k = a.구분 === '충전' ? '충전' : '소진';
+    const v = +a.금액 || 0, w = a.W ?? Math.round(v * rateOn(rates, a.교역일)), k = a.구분 === '충전' ? '충전' : '소진';
     const wk = R.주[weekOf(a.교역일)] = R.주[weekOf(a.교역일)] || {주: weekOf(a.교역일), 소진: 0, 소진W: 0, 충전: 0, 충전W: 0};
     R[k] += v; R[k + 'W'] += w; wk[k] += v; wk[k + 'W'] += w;
     if (k === '소진') R.일[a.교역일] = (R.일[a.교역일] || 0) + v;
@@ -190,4 +220,4 @@ function adsPerf(ads, rates, from, to) {
   return {...R, 일: Object.entries(R.일).sort().map(([d, v]) => ({일: d, 소진: v})), 주: Object.values(R.주).sort((a, b) => a.주.localeCompare(b.주))};
 }
 
-if (typeof module !== 'undefined') module.exports = {adsPerf, weeklyPerf, monthlyPerf, resolveInternal, isShipped, assignErpDates, pendingLines, toErpRow, mergeOrders, weekOf, parseRates, rateOn, ERP_COLS, refineTmall, parseErp, matchErp, ymd};
+if (typeof module !== 'undefined') module.exports = {adsLedger, adsPerf, weeklyPerf, monthlyPerf, resolveInternal, isShipped, assignErpDates, pendingLines, toErpRow, mergeOrders, weekOf, parseRates, rateOn, ERP_COLS, refineTmall, parseErp, matchErp, ymd};

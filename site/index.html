@@ -292,7 +292,7 @@ function pieChart(sel, d) {
 function target() {
   const fee = S.cfg.비용, tg = S.cfg.목표 || {};
   if (!fee || !Object.keys(tg).length) { $('#main').innerHTML = `<h2>목표 대비 실적</h2><div class="card">관리 탭에서 매출목표·비용률 등록 필요</div>`; return; }
-  const all = monthlyPerf(S.orders, S.fx, tg, fee, S.cost, today().slice(0, 7), S.ads);
+  const all = monthlyPerf(S.orders, S.fx, tg, fee, S.cost, today().slice(0, 7), Object.fromEntries(adsLedger(S.ads, S.fx, S.cfg.입금 || []).월.map(r => [r.월, r.사용W])));
   const years = [...new Set(all.map(r => r.월.slice(0, 4)))].sort().reverse(), y = years.includes(S.tYear) ? S.tYear : (years.includes(today().slice(0, 4)) ? today().slice(0, 4) : years[0]);
   const rs = all.filter(r => r.월.startsWith(y)), live = rs.filter(r => r.손익 !== null);
   const sum = (a, k) => a.reduce((s, r) => s + (r[k] || 0), 0), pct = v => v === null || !isFinite(v) || Math.abs(v) > 10 ? '-' : (v * 100).toFixed(1) + '%', won = v => (v < 0 ? '−₩' : '₩') + fmt(Math.abs(v));
@@ -321,9 +321,10 @@ function target() {
 function cost() {
   const months = [...new Set([...S.ads.map(a => String(a.교역일).slice(0, 7)), ...S.shots.map(s => String(s.기간).slice(0, 7)).filter(x => /^\d{4}-\d{2}$/.test(x))])].sort().reverse(), m = S.cMonth ?? months[0] ?? '';
   const last = S.ads.map(a => String(a.교역일)).sort().pop() || today(), from = m ? m + '-01' : '0000', to = m ? ymd(new Date(+m.slice(0, 4), +m.slice(5), 0)) : '9999';
-  const P = adsPerf(S.ads, S.fx, from, to), days = P.일.length, fxNow = rateOn(S.fx, Object.keys(S.fx).sort().pop() || today());
+  const G = adsLedger(S.ads, S.fx, S.cfg.입금 || []), P = adsPerf(G.rows, S.fx, from, to), days = P.일.length;
+  const sumK = k => G.월.reduce((a, r) => a + r[k], 0), L = m ? G.월.find(r => r.월 === m) : G.월.length ? {이월: G.월[0].이월, 이월W: G.월[0].이월W, 충전: sumK('충전'), 충전W: sumK('충전W'), 사용: sumK('사용'), 사용W: sumK('사용W'), 잔액: G.월[G.월.length - 1].잔액, 잔액W: G.월[G.월.length - 1].잔액W} : null;
+  const lastM = G.월.length ? G.월[G.월.length - 1].월 : '', endOf = x => ymd(new Date(+x.slice(0, 4), +x.slice(5), 0));
   const shots = S.shots.filter(s => s.종류 === '광고비' && (!m || String(s.기간).includes(m))), J = s => { try { return JSON.parse(s || '{}'); } catch (x) { return {}; } };
-  const bal = S.shots.filter(s => s.종류 === '광고비' && J(s.요약).잔액 != null)[0], B = bal ? +J(bal.요약).잔액 : null;
   const card = (a, y, w, c) => `<div><small>${a}</small><strong>${y == null ? '-' : '¥' + fmt(y, 2)}</strong><strong class="w">${w == null ? '' : '₩' + fmt(w)}</strong><em>${c}</em></div>`;
   const ph = t => `<h2>${t}</h2><div class="card mute">수집 전</div>`, cnt = (a, v) => `<div><small>${a}</small><strong>${v}</strong></div>`;
   // 판매내역: 선택 월의 최신 수집분 요약(¥) + 같은 기간 주문의 원화 환산(결제일 환율)
@@ -332,13 +333,23 @@ function cost() {
   if (sales) S.orders.filter(o => o.주문일 >= sf && o.주문일 <= st).forEach(o => { const x = rateOn(S.fx, o.결제일 || o.주문일); SO.결제W += Math.round(o.결제금액 * x); SO.환불W += Math.round(o.환불금액 * x); });
   $('#main').innerHTML = `<div class="bar noprint">기간 <select id="cm2"><option value="">전체 누적</option>${months.map(x => `<option ${x === m ? 'selected' : ''}>${x}</option>`).join('')}</select><button class="s" onclick="print()">PDF 저장</button></div>
   <h2>마케팅비 (만상대)${m ? ' · ' + m : ' · 누적'}</h2>
-  <div class="kpi k4">${card('광고 소진', P.소진, P.소진W, days + '일 · ' + range(P.일.map(d => d.일)))}${card('충전', P.충전, P.충전W, '')}${card('계정 잔액', B, B == null ? null : Math.round(B * fxNow), bal ? esc(String(bal.일시)) + ' 기준' : '')}${card('일평균 소진', days ? P.소진 / days : null, days ? Math.round(P.소진W / days) : null, '')}</div>
+  <div class="kpi k4">${card('이월 잔액', L && L.이월, L && L.이월W, L ? (m || G.월[0].월) + '-01 기준' : '')}${card('충전', L && L.충전, L && L.충전W, '')}${card('사용', L && L.사용, L && L.사용W, days ? days + '일 · ' + range(P.일.map(d => d.일)) : '')}${card('잔액', L && L.잔액, L && L.잔액W, L ? endOf(m || lastM) + ' 기준' : '')}</div>
+  <div class="card" style="margin-top:12px"><h3>월별 광고 계정 <button class="s noprint" id="axl" style="float:right">엑셀 다운로드</button></h3><table><tr><th>월</th><th class=n>이월 잔액 ¥</th><th class=n>₩</th><th class=n>충전 ¥</th><th class=n>₩</th><th class=n>사용 ¥</th><th class=n>₩</th><th class=n>잔액 ¥</th><th class=n>₩</th></tr>
+    ${G.월.slice().reverse().map(r => `<tr><td>${r.월}</td><td class=n>${fmt(r.이월, 2)}</td><td class=n>${fmt(r.이월W)}</td><td class=n>${fmt(r.충전, 2)}</td><td class=n>${fmt(r.충전W)}</td><td class=n>${fmt(r.사용, 2)}</td><td class=n>${fmt(r.사용W)}</td><td class=n>${fmt(r.잔액, 2)}</td><td class=n>${fmt(r.잔액W)}</td></tr>`).join('') || '<tr><td colspan=9 class=mute>없음</td></tr>'}</table></div>
+  ${(S.cfg.입금 || []).length ? `<div class="card" style="margin-top:12px"><h3>월별 입금 계좌</h3><table><tr><th>월</th><th class=n>이월 잔액 ¥</th><th class=n>₩</th><th class=n>입금 ¥</th><th class=n>₩</th><th class=n>충전 이동 ¥</th><th class=n>₩</th><th class=n>잔액 ¥</th><th class=n>₩</th></tr>
+    ${G.월.slice().reverse().map(r => `<tr><td>${r.월}</td><td class=n>${fmt(r.입금이월, 2)}</td><td class=n>${fmt(r.입금이월W)}</td><td class=n>${fmt(r.입금, 2)}</td><td class=n>${fmt(r.입금W)}</td><td class=n>${fmt(r.충전, 2)}</td><td class=n>${fmt(r.충전W)}</td><td class=n>${fmt(r.입금잔액, 2)}</td><td class=n>${fmt(r.입금잔액W)}</td></tr>`).join('')}</table></div>` : ''}
   <div class="grid"><div class="card"><h3>일별 광고 소진 (¥)</h3><div id="adl"></div></div>
     <div class="card"><h3>주간 광고 소진</h3><table><tr><th>주(월~일)</th><th class=n>¥</th><th class=n>₩</th></tr>${P.주.slice().reverse().map(w => `<tr><td>${w.주} ~</td><td class=n>${fmt(w.소진, 2)}</td><td class=n>${fmt(w.소진W)}</td></tr>`).join('') || '<tr><td colspan=3 class=mute>없음</td></tr>'}</table></div></div>
   <h2>광고비 화면 캡처</h2><div id="shots">${shots.map(s => `<div class="card" style="margin-bottom:12px"><h3>${esc(s.기간)} <span class="mute" style="font-weight:400">· ${esc(String(s.일시))} 수집</span></h3>
     <div class="shots">${[].concat(J(s.파일 || '[]')).map(f => `<div class="img shot" data-f="${esc(f)}"><span class="sk" style="width:100%;height:100%"></span></div>`).join('')}</div></div>`).join('') || '<div class="card mute">없음</div>'}</div>
   ${ph('알리페이 정산')}${sales ? `<h2>판매내역</h2><div class="kpi k4">${cnt('주문 건수', fmt(SV.건수) + '건')}${cnt('판매 수량', fmt(SV.수량) + '개')}${card('결제금액', SV.결제금액, SO.결제W, esc(sales.기간))}${card('환불금액', SV.환불금액, SO.환불W, esc(String(sales.일시)) + ' 수집')}</div>` : ph('판매내역')}`;
   $('#cm2').onchange = e => { S.cMonth = e.target.value; cost(); };
+  $('#axl').onclick = () => { const H = ['월', '이월 잔액(¥)', '이월 잔액(₩)', '충전(¥)', '충전(₩)', '사용(¥)', '사용(₩)', '잔액(¥)', '잔액(₩)'], r2 = v => Math.round(v * 100) / 100;
+    const ws = XLSX.utils.aoa_to_sheet([H, ...G.월.map(r => [r.월, r2(r.이월), r.이월W, r2(r.충전), r.충전W, r2(r.사용), r.사용W, r2(r.잔액), r.잔액W])]), wb = XLSX.utils.book_new();
+    ws['!cols'] = H.map((h, i) => ({wch: i ? 14 : 9})); XLSX.utils.book_append_sheet(wb, ws, '광고 계정');
+    if ((S.cfg.입금 || []).length) { const H2 = ['월', '이월 잔액(¥)', '이월 잔액(₩)', '입금(¥)', '입금(₩)', '충전 이동(¥)', '충전 이동(₩)', '잔액(¥)', '잔액(₩)'];
+      const w2 = XLSX.utils.aoa_to_sheet([H2, ...G.월.map(r => [r.월, r2(r.입금이월), r.입금이월W, r2(r.입금), r.입금W, r2(r.충전), r.충전W, r2(r.입금잔액), r.입금잔액W])]); w2['!cols'] = ws['!cols']; XLSX.utils.book_append_sheet(wb, w2, '입금 계좌'); }
+    XLSX.writeFile(wb, `광고비_월별잔액_${today().slice(2).replace(/-/g, '')}.xlsx`); };
   lineChart('#adl', P.일.map(d => d.일.slice(5).replace('-', '/')), [['소진', P.일.map(d => Math.round(d.소진)), '#1F3A5C']]);
   S.shotImg = S.shotImg || {};
   document.querySelectorAll('.shot[data-f]').forEach(async d => { const f = d.dataset.f;
@@ -511,7 +522,7 @@ async function admin() {
       <td>${u.이메일 === S.user.이메일 ? '' : `${u.상태 !== '승인' ? `<button class="s" data-e="${u.이메일}" data-s="승인" data-r="${u.권한}">승인</button> ` : ''}${u.상태 !== '거절' ? `<button class="s" data-e="${u.이메일}" data-s="거절" data-r="${u.권한}">${u.상태 === '승인' ? '사용 중지' : '거절'}</button> ` : ''}${u.상태 === '승인' ? `<button class="s" data-e="${u.이메일}" data-s="승인" data-r="${u.권한 === 'admin' ? 'user' : 'admin'}">${u.권한 === 'admin' ? '관리자 해제' : '관리자 지정'}</button>` : ''}`}</td></tr>`).join('');
       $('#ut').querySelectorAll('button').forEach(b => b.onclick = async () => { try { draw((await api('setUser', {email: b.dataset.e, 상태: b.dataset.s, 권한: b.dataset.r})).users); } catch (x) { alert(x.message); } }); };
     draw((await api('users')).users);
-  } catch (x) { $('#main').innerHTML += `<div class="ng">${esc(x.message)}</div>`; }
+  } catch (x) { $('#ut').insertAdjacentHTML('afterend', `<div class="ng">${esc(x.message)}</div>`); } // innerHTML += 는 아래 설정 버튼 연결을 끊음
 }
 
 // 관리: 매출목표·비용률·상품원가 (공개 저장소에 두지 않고 서버 시트에 저장)
@@ -519,6 +530,8 @@ function settings() {
   const tg = {...(S.cfg.목표 || {})}, fee = S.cfg.비용 || {}, now = today().slice(0, 7);
   const months = [...new Set([...Object.keys(tg), now])].sort();
   const sold = [...new Set(S.orders.filter(o => o.결제일 && !o.내부구매).map(o => o.품번))], noCost = sold.filter(p => !S.cost[p]);
+  const deps = (S.cfg.입금 || []).slice().sort((a, b) => a.일.localeCompare(b.일));
+  const depRow = d => `<tr><td><input type="date" value="${esc(d.일 || '')}" style="height:30px"></td><td class=n><input inputmode="decimal" size="10" value="${d.금액 ? fmt(d.금액, 2) : ''}" style="height:30px;text-align:right"></td><td class=n><input inputmode="decimal" size="7" placeholder="${d.일 ? rateOn(S.fx, d.일).toFixed(2) : ''}" value="${d.환율 || ''}" style="height:30px;text-align:right"></td><td class=n>${d.금액 && d.환율 ? fmt(Math.round(d.금액 * d.환율)) : '-'}</td><td><button class="s" data-del>삭제</button></td></tr>`;
   $('#cfg').innerHTML = `<h2>매출목표 (원)</h2><div class="bar"><label class="s file">사업계획 엑셀에서 불러오기<input type="file" id="tplan" accept=".xlsx" hidden></label>
       <input id="tm" type="month" value="${now}"><button class="s" id="tadd">월 추가</button><button class="p" id="tsave">목표 저장</button></div>
     <div class="tgrid">${months.map(m => `<label>${m}<input data-m="${m}" inputmode="numeric" value="${tg[m] ? fmt(tg[m]) : ''}"></label>`).join('')}</div>
@@ -528,6 +541,9 @@ function settings() {
       <label>TP 매출 연동 % <input id="f4" size="5" value="${fee.TP율 != null ? +(fee.TP율 * 100).toFixed(2) : ''}"></label>
       <label>TP 고정비 월별 예외 (월=원) <input id="f5" size="24" placeholder="2026-11=0" value="${Object.entries(fee.TP고정월 || {}).map(([k, v]) => k + '=' + v).join(', ')}"></label>
       <button class="p" id="fsave">비용률 저장</button></div>
+    <h2>광고비 입금 내역</h2><div class="wrap" style="max-width:640px"><table id="dep"><tr><th>입금일</th><th class=n>입금 ¥</th><th class=n>환율</th><th class=n>원화</th><th></th></tr>
+      ${deps.map(depRow).join('')}</table></div>
+    <div class="bar" style="margin-top:12px"><button class="s" id="dadd">행 추가</button><button class="p" id="dsave">입금 내역 저장</button></div>
     <h2>상품원가</h2><div class="bar"><label class="s file">상품기초정보 엑셀 올리기<input type="file" id="cup" accept=".xlsx" hidden></label>
       <span>등록 ${fmt(Object.keys(S.cost).length)}개 품번${noCost.length ? ` · 원가 없는 판매 품번 ${noCost.length}개: ${noCost.map(esc).join(', ')}` : ''}</span></div>
     <h2>자동 수집</h2><div class="bar"><button class="s" id="ikey">수집 키 파일 받기</button></div>
@@ -536,6 +552,16 @@ function settings() {
   $('#ikey').onclick = async () => { try { const k = (await api('ingestKey')).key, a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([k], {type: 'text/plain'})); a.download = 'tmall_ingest_key.txt'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); say('수집 키 파일 저장 완료');
   } catch (x) { say(x.message, 1); } };
+  const depBind = () => $('#dep').querySelectorAll('[data-del]').forEach(x => x.onclick = () => x.closest('tr').remove()); depBind();
+  $('#dadd').onclick = () => { $('#dep').insertAdjacentHTML('beforeend', depRow({})); depBind(); };
+  $('#dsave').onclick = async () => { const v = []; let bad = '';
+    $('#dep').querySelectorAll('tr').forEach((tr, i) => { if (!i) return; const [d, amt, r] = [...tr.querySelectorAll('input')].map(x => x.value.trim().replace(/,/g, ''));
+      if (!d && !amt && !r) return;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || !(+amt > 0)) bad = '입금일과 입금액을 확인해 주세요';
+      else if (r && !(+r > 0 && +r < 1000)) bad = '환율은 1위안당 원화 숫자로 입력해 주세요 (예: 201.35)';
+      else v.push(r ? {일: d, 금액: +amt, 환율: +r} : {일: d, 금액: +amt}); });
+    if (bad) return say(bad, 1);
+    try { await api('setConfig', {key: '입금', value: v}); S.cfg.입금 = v; settings(); say('입금 내역 저장 완료'); } catch (x) { say(x.message, 1); } };
   const keep = () => $('#cfg').querySelectorAll('[data-m]').forEach(i => { const v = +i.value.replace(/[^\d]/g, ''); if (v) tg[i.dataset.m] = v; else delete tg[i.dataset.m]; });
   const redraw = () => { S.cfg.목표 = tg; settings(); };
   $('#tadd').onclick = () => { keep(); if ($('#tm').value) tg[$('#tm').value] = tg[$('#tm').value] || 0; redraw(); };

@@ -198,7 +198,7 @@ function deleteUpload_(id, u) {
   up.deleteRow(i + 1);
   log_(u.이메일, '업로드 삭제', `${v[i][3]} · ${v[i][4]} · ${n}행`); return { ok: true, removed: n };
 }
-const CONFIG_KEYS = ['목표', '비용'];
+const CONFIG_KEYS = ['목표', '비용', '입금'];
 function setConfig_(key, value, u) {
   if (CONFIG_KEYS.indexOf(key) < 0) return { ok: false, error: '알 수 없는 설정' };
   const sh = sheet_('설정'), v = sh.getDataRange().getValues(), i = v.findIndex((r, j) => j > 0 && r[0] === key), row = [key, JSON.stringify(value), new Date(), u.이메일];
