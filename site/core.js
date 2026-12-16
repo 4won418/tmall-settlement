@@ -104,23 +104,26 @@ function assignErpDates(orders, erp, regs) {
     .forEach(o => { const u = (q[o.SKU] || []).splice(0, o.수량); o.ERP출고일 = u.length === o.수량 ? u[0] : ''; });
 }
 
-// 미등록 판매·반품 라인: 판매 = ERP 출고일이 기준일 이전인 미등록 발송주문, 반품 = 발송 후 환불완료인데 반품 미등록
-// 반품 일자: 같은 회차에 판매도 나가면 판매일과 같게(상쇄), 이미 판매등록된 주문이면 기준일
+// 미등록 판매·반품 라인 (2026-12 기준 변경: ERP 출고일 → 수령확인일)
+// 판매 = 수령확인일(确认收货时间)이 기준일 이전인 미등록 주문, 금액 = 商品价格 × 수량, 일자 = 수령확인일, 환율 = 그날 매매기준율
+// 반품 = 판매 등록(또는 같은 회차 판매) 뒤 환불완료인데 반품 미등록, 판매로 등록된 금액 그대로 마이너스. 일자: 같은 회차 판매와 함께면 판매일(상쇄), 아니면 기준일
+// shortcut: 부분 환불도 수량·금액 전부 반품 처리, 부분 환불이 생기면 환불금액 비율로 바꿀 것
 function pendingLines(orders, regs, rates, upto, storeCode) {
   const done = new Set((regs || []).map(r => r.주문번호 + '|' + r.구분)), out = [];
   const line = (o, 구분, 일자, q, cny, note) => { const fx = rateOn(rates, 일자);
     return {키: o.주문번호 + '|' + 구분, 주문번호: o.주문번호, 구분, 일자, 품번: o.품번, 색상: o.색상, 사이즈: o.사이즈, 수량: q,
       CNY: cny, 환율: fx, 실판매금액: fx ? Math.round(cny * fx) : 0, 비고2: fx ? note : '환율 없음', 운송장번호: o.운송장번호, 상품명: o.상품명}; };
-  orders.filter(isShipped).sort((a,b) => (a.ERP출고일 || '9').localeCompare(b.ERP출고일 || '9') || a.주문번호.localeCompare(b.주문번호)).forEach(o => {
-    const saleNow = !done.has(o.주문번호 + '|판매') && o.ERP출고일 && o.ERP출고일 <= upto;
-    if (saleNow) out.push(line(o, '판매', o.ERP출고일, o.수량, o.결제금액, o.비고));
-    if (o.정산구분 === '반품' && !done.has(o.주문번호 + '|반품') && (saleNow || done.has(o.주문번호 + '|판매')))
-      out.push(line(o, '반품', saleNow ? o.ERP출고일 : upto, -o.수량, -o.환불금액, '출고 후 환불'));
+  const amt = o => Math.round((o.정가 || 0) * o.수량 * 100) / 100, soldCny = new Map((regs || []).filter(r => r.구분 === '판매').map(r => [String(r.주문번호), +r.CNY]));
+  orders.filter(o => o.수령확인일 || done.has(o.주문번호 + '|판매')).sort((a,b) => (a.수령확인일 || '9').localeCompare(b.수령확인일 || '9') || a.주문번호.localeCompare(b.주문번호)).forEach(o => {
+    const saleNow = !done.has(o.주문번호 + '|판매') && o.수령확인일 && o.수령확인일 <= upto;
+    if (saleNow) out.push(line(o, '판매', o.수령확인일, o.수량, amt(o), o.비고));
+    if (o.환불상태 === '환불완료' && !done.has(o.주문번호 + '|반품') && (saleNow || done.has(o.주문번호 + '|판매')))
+      out.push(line(o, '반품', saleNow ? o.수령확인일 : upto, -o.수량, -(saleNow ? amt(o) : soldCny.get(o.주문번호) ?? amt(o)), '수령 후 환불')); // 이미 등록된 판매는 등록된 금액 그대로 취소
   });
   return out;
 }
 const toErpRow = (l, storeCode) => ({업무구분:7, 일자:l.일자, 거래처코드:storeCode, 거래처존:'A', 바코드:'', 품번:l.품번, 색상:l.색상, 사이즈:l.사이즈,
-  수량:l.수량, 실판매금액:l.실판매금액, 비고:`¥${l.CNY} × ${l.환율 || '환율없음'}`, 비고2:l.비고2 || '', 비고3:l.운송장번호 || '', 비고4:'', 반품구분:'',
+  수량:l.수량, 실판매금액:l.실판매금액, 비고:l.CNY, 비고2:l.운송장번호 || '', 비고3:l.비고2 || '', 비고4:'', // 비고 = 위안 금액, 비고2 = 운송장번호, 비고3 = 메모(환불·환율 없음) 반품구분:'',
   몰주문번호:l.주문번호, 주문자명:'', 배송비:'', 결제방법:'', 자사몰행사:''});
 
 // Tmall 주문 누적 병합: 같은 주문번호는 새 파일 값으로 덮어씀(상태 갱신)
@@ -148,11 +151,11 @@ function resolveInternal(rows, orders, from, to) {
 // 월별 목표 대비 실적·예상 판매손익 (내부구매 제외, 원화 = 결제일 CNY 매매기준율)
 // fee: {수수료(플랫폼+알리페이), TP율} 비율, TP고정 원/월, TP고정월 {월: 원} 월별 예외 · cost: {품번: 원가(V+)} · upto: 손익을 계산할 마지막 월 · adsW: {월: 광고 사용 원화} = 마케팅비 (adsLedger)
 function monthlyPerf(orders, rates, targets, fee, cost, upto, adsW = {}) {
-  const M = {}, get = k => M[k] = M[k] || {월: k, 목표: 0, 결제: 0, 택가: 0, 매출W: 0, 환불W: 0, 수량: 0, 원가: 0, 원가없음: 0};
+  const M = {}, get = k => M[k] = M[k] || {월: k, 목표: 0, 결제: 0, 택가: 0, 상품가W: 0, 매출W: 0, 환불W: 0, 수량: 0, 원가: 0, 원가없음: 0};
   Object.keys(targets || {}).forEach(k => get(k).목표 = +targets[k] || 0);
   orders.filter(o => o.결제일 && !o.내부구매).forEach(o => {
     const m = get(o.결제일.slice(0, 7)), r = rateOn(rates, o.결제일), ref = o.환불상태 === '환불완료' ? o.환불금액 : 0;
-    m.결제 += o.결제금액; m.택가 += (o.정가 || 0) * o.수량; m.매출W += Math.round(o.결제금액 * r); m.환불W += Math.round(ref * r);
+    m.결제 += o.결제금액; m.택가 += (o.정가 || 0) * o.수량; m.상품가W += Math.round((o.정가 || 0) * o.수량 * r); m.매출W += Math.round(o.결제금액 * r); m.환불W += Math.round(ref * r);
     if (!ref) { m.수량 += o.수량; const c = cost[o.품번]; if (c) m.원가 += c * o.수량; else m.원가없음 += o.수량; }
   });
   return Object.values(M).sort((a, b) => a.월.localeCompare(b.월)).map(m => {

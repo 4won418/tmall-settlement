@@ -29,7 +29,7 @@ main>h2:first-child,main>.bar+h2{margin-top:8px}
 .kpi small{display:block;font-size:12px;font-weight:700;letter-spacing:.04em;color:var(--t3)}
 .kpi strong{display:block;margin:6px 0 4px;font-size:24px;font-weight:300;color:var(--t1);letter-spacing:-.01em}
 .kpi div:first-child strong{color:var(--blue)}
-.kpi div strong.w{margin:2px 0 4px;font-size:16px;color:var(--t2)}.kpi.k4{grid-template-columns:repeat(4,1fr)}.kpi.k8{grid-template-columns:repeat(4,1fr)}.kpi.k8 strong{white-space:nowrap}
+.kpi div strong.w{margin:2px 0 4px;font-size:16px;color:var(--t2)}.kpi.k4{grid-template-columns:repeat(4,1fr)}.kpi.k8{grid-template-columns:repeat(4,1fr)}.kpi.k8 strong{white-space:nowrap}.kpi.k10{grid-template-columns:repeat(5,1fr)}.kpi.k10 strong{white-space:nowrap;font-size:21px}
 .s.file{display:inline-flex;align-items:center;height:32px;background:var(--card);color:var(--t1);border:1px solid var(--line2);border-radius:0;padding:0 12px;font-size:13px;cursor:pointer}.s.file:hover{background:var(--raised)}
 .tgrid{display:grid;grid-template-columns:repeat(6,1fr);gap:8px 12px}.tgrid label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--t2)}.tgrid input{text-align:right;font-family:var(--mono)}.note{margin:10px 0 0;font-size:12px;color:var(--t3)}
 .kpi em{display:block;font-style:normal;font-size:12px;color:var(--t3);font-family:var(--mono);min-height:16px}
@@ -90,7 +90,7 @@ td button.s{height:28px;font-size:12px;padding:0 10px}
 @media(prefers-reduced-motion:reduce){.sk{animation:none}}
 #zoom{position:fixed;inset:0;background:rgba(17,24,39,.5);display:none;align-items:center;justify-content:center;z-index:10;cursor:zoom-out}#zoom img{max-width:92vw;max-height:92vh;background:#fff;border-radius:0}
 @media(max-width:1100px){.kpi{grid-template-columns:repeat(3,1fr)}.top{grid-template-columns:repeat(3,1fr)}}
-@media(max-width:900px){.kpi.k4,.kpi.k8{grid-template-columns:repeat(2,1fr)}.tgrid{grid-template-columns:repeat(3,1fr)}#app>header{position:sticky;bottom:auto;width:auto;height:auto;flex-direction:row;align-items:center;gap:16px;padding:12px 16px;border-right:0;border-bottom:1px solid var(--line);overflow-x:auto}header .brand{padding:0}header .brand small{display:none}nav{flex-direction:row}nav button{height:36px;padding:0 10px}nav button.on::before{left:10px;right:10px;top:auto;bottom:0;width:auto;height:2px}header .me{margin:0 0 0 auto;padding:0;flex-direction:row;align-items:center}main{margin:0;padding:16px}.kpi{grid-template-columns:repeat(2,1fr)}.grid,.grid.g12,.up{grid-template-columns:1fr}.top{grid-template-columns:repeat(2,1fr)}
+@media(max-width:900px){.kpi.k4,.kpi.k8,.kpi.k10{grid-template-columns:repeat(2,1fr)}.tgrid{grid-template-columns:repeat(3,1fr)}#app>header{position:sticky;bottom:auto;width:auto;height:auto;flex-direction:row;align-items:center;gap:16px;padding:12px 16px;border-right:0;border-bottom:1px solid var(--line);overflow-x:auto}header .brand{padding:0}header .brand small{display:none}nav{flex-direction:row}nav button{height:36px;padding:0 10px}nav button.on::before{left:10px;right:10px;top:auto;bottom:0;width:auto;height:2px}header .me{margin:0 0 0 auto;padding:0;flex-direction:row;align-items:center}main{margin:0;padding:16px}.kpi{grid-template-columns:repeat(2,1fr)}.grid,.grid.g12,.up{grid-template-columns:1fr}.top{grid-template-columns:repeat(2,1fr)}
   #auth{grid-template-columns:1fr}#auth .view{display:none}#auth .side{padding:40px 24px}}
 @media print{header nav,header .me,.bar,.noprint{display:none!important}header{position:static;width:auto;border:0;padding:0 0 12px}main{margin:0;padding:0}.wrap{max-height:none;overflow:visible}body{background:#fff}}
 #rpt{display:none}@page rpt{size:A4 landscape;margin:8mm 10mm 7mm}
@@ -123,7 +123,7 @@ button.p{border-radius:999px;background:var(--blue);font-weight:600;letter-spaci
 button.s,.s.file{border:0;border-radius:999px;background:#F4F4F8;font-weight:600;padding:0 16px}button.s:hover,.s.file:hover{background:#ECECF2}
 .up label{border-radius:12px;border-color:var(--line2)}.up label:hover{border-color:var(--blue);background:var(--raised)}
 .pend{border-color:var(--blue);border-radius:12px}
-td.w,th.w{background:#F7F4EC}tr.tot td{font-weight:700;border-top:1px solid var(--line2)}.hd2 th{position:static}.hd2 th.c{text-align:center;border-bottom:1px solid var(--line2)}
+td.w,th.w{background:#F7F4EC}tr.tot td{font-weight:700;border-top:1px solid var(--line2)}tr.otot th{background:#F7F4EC;color:var(--t1);font-size:13px}.hd2 th{position:static}.hd2 th.c{text-align:center;border-bottom:1px solid var(--line2)}
 nav .ng{padding:18px 28px 6px;font-size:12px;font-weight:700;letter-spacing:.04em;color:var(--t3)}nav .ng:first-child{padding-top:0}
 nav button{padding-left:40px;height:38px}nav button.top{padding-left:28px;margin-top:18px;font-size:12px;font-weight:700;color:var(--t3)}nav button.top.on,nav button.top:hover{color:var(--blue)}
 @media(max-width:900px){nav .ng{display:none}nav button,nav button.top{padding:0 10px;margin:0;font-size:14px}}
@@ -207,7 +207,7 @@ async function start() {
   if (!S.user) skeleton();
   try { await load(); } catch (x) { return authView('login', S.token ? x.message : ''); }
   $('#auth').hidden = true; $('#app').hidden = false; $('#who').textContent = S.user.이름 + (S.user.권한 === 'admin' ? ' (관리자)' : '');
-  const groups = [['현황', [['report','실적 리포트'],['cost','비용']]], ['등록·추출', [['ship','출고지시'],['upload','주문·출고'],['register','판매등록(ERP)'],['orders','주문리스트']]]];
+  const groups = [['현황', [['report','실적 리포트'],['cost','비용 정산']]], ['등록·추출', [['ship','출고지시'],['upload','주문·출고 수집'],['register','판매등록(ERP)'],['orders','주문리스트']]]];
   $('#nav').innerHTML = groups.map(([g, t]) => `<div class="ng">${g}</div>` + t.map(([k, v]) => `<button data-t="${k}" class="${k === S.tab ? 'on' : ''}">${v}</button>`).join('')).join('')
     + (S.user.권한 === 'admin' ? `<button data-t="admin" class="top ${S.tab === 'admin' ? 'on' : ''}">관리자</button>` : '');
   $('#nav').querySelectorAll('button').forEach(b => b.onclick = () => { S.tab = b.dataset.t; start2(); });
@@ -289,13 +289,13 @@ function report() {
   const years = [...new Set(all.map(r => r.월.slice(0, 4)))].sort().reverse(), y = years.includes(S.tYear) ? S.tYear : (years.includes(today().slice(0, 4)) ? today().slice(0, 4) : years[0]);
   const rs = all.filter(r => r.월.startsWith(y)), live = rs.filter(r => r.손익 !== null);
   const sum = (a, k) => a.reduce((s, r) => s + (r[k] || 0), 0), pct = v => v === null || !isFinite(v) || Math.abs(v) > 10 ? '-' : (v * 100).toFixed(1) + '%', won = v => (v < 0 ? '−₩' : '₩') + fmt(Math.abs(v));
-  const T = {목표: sum(rs, '목표'), 목표경과: sum(live, '목표'), 순매출: sum(rs, '순매출'), 결제: sum(rs, '결제'), 택가: sum(rs, '택가'), 손익: sum(live, '손익')};
+  const T = {목표: sum(rs, '목표'), 목표경과: sum(live, '목표'), 순매출: sum(rs, '순매출'), 결제: sum(rs, '결제'), 택가: sum(rs, '택가'), 상품가W: sum(rs, '상품가W'), 손익: sum(live, '손익')};
   const card = (a, b, c) => `<div><small>${a}</small><strong>${b}</strong><em>${c}</em></div>`;
   const now = today().slice(0, 7), months = rs.map(r => r.월), m = months.includes(S.tMonth) ? S.tMonth : (months.includes(now) ? now : months[months.length - 1]), C = rs.find(r => r.월 === m), M = +m.slice(5) + '월';
   const upto = rs.filter(r => r.월 <= m), cumT = sum(upto, '목표'), cumS = sum(upto, '순매출');
   $('#main').innerHTML = `<div class="bar noprint">연도 <select id="ty">${years.map(x => `<option ${x === y ? 'selected' : ''}>${x}</option>`).join('')}</select> 월 <select id="tm">${months.map(x => `<option value="${x}" ${x === m ? 'selected' : ''}>${+x.slice(5)}월</option>`).join('')}</select><button class="s" onclick="print()">PDF 저장</button></div>
   <h2>${y}년 목표 대비 실적</h2>
-  <div class="kpi k8">${card('연간 목표', '₩' + fmt(T.목표), '')}${card('순매출(연간)', '₩' + fmt(T.순매출), '')}${card('달성률(연간)', pct(T.목표 ? T.순매출 / T.목표 : null), '')}${card('택가 대비 할인율', pct(T.택가 ? 1 - T.결제 / T.택가 : null), '연간')}${card(`${M} 목표`, '₩' + fmt(C.목표), '')}${card(`순매출(${M})`, '₩' + fmt(C.순매출), '')}${card(`달성률(${M})`, pct(C.목표 ? C.순매출 / C.목표 : null), '')}${card(`예상 판매손익(${M})`, C.손익 === null ? '-' : won(C.손익), '손익률 ' + pct(C.순매출 && C.손익 !== null ? C.손익 / C.순매출 : null))}</div>
+  <div class="kpi k10">${card('연간 목표', '₩' + fmt(T.목표), '')}${card('매출액(연간)', '₩' + fmt(T.상품가W), '商品价格 기준')}${card('순매출(연간)', '₩' + fmt(T.순매출), '')}${card('달성률(연간)', pct(T.목표 ? T.순매출 / T.목표 : null), '')}${card('택가 대비 할인율', pct(T.택가 ? 1 - T.결제 / T.택가 : null), '연간')}${card(`${M} 목표`, '₩' + fmt(C.목표), '')}${card(`매출액(${M})`, '₩' + fmt(C.상품가W), '商品价格 기준')}${card(`순매출(${M})`, '₩' + fmt(C.순매출), '')}${card(`달성률(${M})`, pct(C.목표 ? C.순매출 / C.목표 : null), '')}${card(`예상 판매손익(${M})`, C.손익 === null ? '-' : won(C.손익), '손익률 ' + pct(C.순매출 && C.손익 !== null ? C.손익 / C.순매출 : null))}</div>
   <div class="grid g12"><div class="card"><h3>누계 목표·실적 (만원) · ${M}까지</h3><div id="tc"></div></div><div class="card"><h3>주간 목표·순매출 (만원) · 달성률</h3><div id="tl"></div></div></div>
   <div class="grid"><div class="card"><h3>주간 실적 · ${M}</h3><div class="wrap"><table id="wk"></table></div></div><div class="card"><h3>복종별 결제금액 구성비 · ${M}</h3><div id="pie"></div></div></div>
   <h2>판매수량 TOP5 · ${M}</h2><div class="top" id="top"></div>
@@ -518,28 +518,32 @@ const range = a => { a = a.filter(Boolean).sort(); return a.length ? `${a[0]} ~ 
 /* ---------- 판매등록 ---------- */
 function register() {
   const upto = S.upto || today(), lines = pendingLines(S.orders, S.regs, S.fx, upto, S.store);
-  const noFx = [...new Set(lines.filter(l => !l.환율).map(l => l.일자))], waiting = S.orders.filter(o => isShipped(o) && !o.ERP출고일 && !S.regs.some(r => r.주문번호 === o.주문번호));
+  const noFx = [...new Set(lines.filter(l => !l.환율).map(l => l.일자))], waiting = S.orders.filter(o => isShipped(o) && !o.수령확인일 && !S.regs.some(r => r.주문번호 === o.주문번호));
   const batches = Object.values(S.regs.reduce((m, r) => { const b = m[r.배치] = m[r.배치] || {배치: r.배치, 일시: r.등록일시, 등록자: r.등록자, 행: 0, 수량: 0, 금액: 0, 기간: []}; b.행++; b.수량 += r.수량; b.금액 += r.실판매금액; b.기간.push(r.일자); return m; }, {})).sort((a,b) => String(b.배치).localeCompare(String(a.배치)));
   const sale = lines.filter(l => l.구분 === '판매'), ret = lines.filter(l => l.구분 === '반품');
-  // 등록 확정 = 마지막으로 받은 파일의 행 그대로. 그 뒤 목록이 바뀌면(새 업로드·기준일 변경) 다시 받아야 확정 가능
-  const ks = a => a.map(l => l.키).join(), dl = S.regDl && ks(S.regDl) === ks(lines) ? S.regDl : null;
+  // 받은 파일은 확정 전까지 이 브라우저에 '미확정'으로 보관 → 등록 이력에서 그 파일 행 그대로 확정 (조회 기준이 바뀌어도 가능)
+  let dl = null; try { dl = JSON.parse(localStorage.getItem('tmall_regDl') || 'null'); } catch (x) {}
+  const sumOf = a => ({행: a.length, 수량: a.reduce((s, l) => s + l.수량, 0), 금액: a.reduce((s, l) => s + l.실판매금액, 0)});
   $('#main').innerHTML = `<h2>미등록 판매·반품</h2>
-    <div class="bar">ERP 출고일 기준일 <input type="date" id="upto" value="${upto}">
+    <div class="bar">수령확인일 기준일 <input type="date" id="upto" value="${upto}">
       <button class="s" id="dl" ${!lines.length || noFx.length ? 'disabled' : ''}>판매등록 파일 다운로드</button>
-      <button class="p" id="cf" ${dl ? '' : 'disabled'} title="${dl ? '받은 파일 ' + dl.length + '행을 등록 확정' : '파일을 먼저 받아 주세요'}">등록 확정</button>
       <span class="${noFx.length ? 'ng' : 'num'}">${noFx.length ? '환율 없음: ' + noFx.join(', ') : '판매 ' + fmt(sale.reduce((s,l) => s + l.수량, 0)) + '개 ₩' + fmt(sale.reduce((s,l) => s + l.실판매금액, 0)) + ' · 반품 ' + ret.length + '건 ₩' + fmt(ret.reduce((s,l) => s + l.실판매금액, 0))}</span></div>
-    <div class="wrap"><table><tr><th>구분</th><th>일자</th><th>주문번호</th><th>품번</th><th>색상</th><th>상품명</th><th class=n>수량</th><th class=n>¥</th><th class=n>환율</th><th class=n>실판매금액</th><th>비고</th></tr>
+    <div class="wrap"><table><tr><th>구분</th><th>일자</th><th>주문번호</th><th>품번</th><th>색상</th><th>상품명</th><th class=n>수량</th><th class=n>상품가 ¥</th><th class=n>환율</th><th class=n>실판매금액</th><th>비고</th></tr>
     ${lines.map(l => `<tr><td><span class="tag t${l.구분}">${l.구분}</span></td><td>${l.일자}</td><td>${l.주문번호}</td><td>${l.품번}</td><td>${l.색상}</td><td>${esc(l.상품명)}</td><td class=n>${l.수량}</td><td class=n>${fmt(l.CNY,2)}</td><td class=n>${l.환율 || '-'}</td><td class=n>${fmt(l.실판매금액)}</td><td>${esc(l.비고2)}${S.internal.has(l.주문번호) ? ' <span class="tag t내부">내부구매</span>' : ''}</td></tr>`).join('') || '<tr><td colspan=11>미등록 건 없음</td></tr>'}</table></div>
-    <h2>ERP 출고 미확인 (Tmall 발송 · ERP 출고 대기) ${waiting.length}건</h2>
+    <h2>수령확인 대기 (Tmall 발송 · 수령확인 전) ${waiting.length}건</h2>
     <div class="wrap" style="max-height:240px"><table><tr><th>주문번호</th><th>Tmall 발송일</th><th>품번</th><th>색상</th><th class=n>수량</th><th>상태</th></tr>${waiting.map(o => `<tr><td>${o.주문번호}</td><td>${o.발송일}</td><td>${o.품번}</td><td>${o.색상}</td><td class=n>${o.수량}</td><td>${o.주문상태}</td></tr>`).join('')}</table></div>
     <h2>등록 이력</h2><div class="wrap" style="max-height:300px"><table><tr><th>회차</th><th>등록일시</th><th>등록자</th><th>일자 범위</th><th class=n>행</th><th class=n>순수량</th><th class=n>실판매금액</th><th></th></tr>
+    ${dl ? (x => `<tr class="pend"><td><span class="tag t미발송">미확정</span></td><td>${esc(dl.at)} 다운로드</td><td>${esc(S.user.이름)}</td><td>${range(dl.lines.map(l => l.일자))}</td><td class=n>${x.행}</td><td class=n>${x.수량}</td><td class=n>${fmt(x.금액)}</td>
+      <td><button class="s" id="rdl">다시 받기</button> <button class="p" id="cf">확정</button> <button class="s" id="rdx">지우기</button></td></tr>`)(sumOf(dl.lines)) : ''}
     ${batches.map(b => `<tr><td>${b.배치}</td><td>${esc(b.일시)}</td><td>${esc(b.등록자)}</td><td>${range(b.기간)}</td><td class=n>${b.행}</td><td class=n>${b.수량}</td><td class=n>${fmt(b.금액)}</td>
       <td><button class="s" data-re="${b.배치}">다시 받기</button>${S.user.권한 === 'admin' ? ` <button class="s" data-cx="${b.배치}">등록 취소</button>` : ''}</td></tr>`).join('')}</table></div>`;
   $('#upto').onchange = e => { S.upto = e.target.value; register(); };
-  $('#dl').onclick = () => { S.regDl = lines; xlsxOut(lines, `TmallGlobal_판매등록_미확정_${today().slice(2).replace(/-/g, '')}.xlsx`); register(); };
-  $('#cf').onclick = async () => {
-    if (!confirm(`받은 파일 ${dl.length}행을 등록 확정합니다 (ERP 업로드를 마친 뒤 눌러 주세요)`)) return;
-    try { await api('register', {lines: dl}); S.regDl = null; await load(); register(); }
+  const dlName = () => `TmallGlobal_판매등록_미확정_${today().slice(2).replace(/-/g, '')}.xlsx`;
+  $('#dl').onclick = () => { localStorage.setItem('tmall_regDl', JSON.stringify({at: new Date().toLocaleString('sv').slice(0, 16), lines})); xlsxOut(lines, dlName()); register(); };
+  if (dl) { $('#rdl').onclick = () => xlsxOut(dl.lines, dlName()); $('#rdx').onclick = () => { if (confirm('미확정 파일 기록을 지웁니다 (등록되지 않음)')) { localStorage.removeItem('tmall_regDl'); register(); } }; }
+  if (dl) $('#cf').onclick = async () => {
+    if (!confirm(`받은 파일 ${dl.lines.length}행을 등록 확정합니다 (ERP 업로드를 마친 뒤 눌러 주세요)`)) return;
+    try { await api('register', {lines: dl.lines}); localStorage.removeItem('tmall_regDl'); await load(); register(); }
     catch (x) { alert(x.message); }
   };
   document.querySelectorAll('[data-re]').forEach(b => b.onclick = () => xlsxOut(S.regs.filter(r => String(r.배치) === b.dataset.re).map(r => ({...r, 운송장번호: (S.orders.find(o => o.주문번호 === r.주문번호) || {}).운송장번호, 비고2: r.구분 === '반품' ? '출고 후 환불' : ''})), `TmallGlobal_판매등록_${b.dataset.re}.xlsx`));
@@ -565,17 +569,27 @@ function match() {
 
 /* ---------- 주문 리스트 ---------- */
 function orderList() {
-  const ft = S.oType || '', kw = (S.oKw || '').toUpperCase(), reg = new Set(S.regs.filter(r => r.구분 === '판매').map(r => r.주문번호));
-  const rows = S.orders.filter(o => (!ft || (ft === '내부구매' ? o.내부구매 : o.정산구분 === ft)) && (!kw || (o.품번 + o.주문번호 + o.상품명 + o.운송장번호).toUpperCase().includes(kw)))
-    .sort((a,b) => (b.결제일 || b.주문일).localeCompare(a.결제일 || a.주문일));
-  $('#main').innerHTML = `<div class="bar"><select id="ot"><option value="">전체</option>${['판매','반품','취소','미발송','내부구매'].map(x => `<option ${x === ft ? 'selected' : ''}>${x}</option>`).join('')}</select>
+  const ft = S.oType || '', kw = (S.oKw || '').toUpperCase(), om = S.oMonth || '';
+  // 판매등록된 주문: 등록 일자·환율 그대로, 미등록: 발송일(없으면 결제일) 매매기준율
+  const reg = new Map(S.regs.filter(r => r.구분 === '판매').map(r => [r.주문번호, r]));
+  const months = [...new Set(S.orders.map(o => (o.결제일 || o.주문일).slice(0, 7)).filter(Boolean))].sort().reverse();
+  const rows = S.orders.filter(o => (!om || (o.결제일 || o.주문일).startsWith(om)) && (!ft || (ft === '내부구매' ? o.내부구매 : o.정산구분 === ft)) && (!kw || (o.품번 + o.주문번호 + o.상품명 + o.운송장번호).toUpperCase().includes(kw)))
+    .sort((a,b) => (b.결제일 || b.주문일).localeCompare(a.결제일 || a.주문일))
+    .map(o => { const r = reg.get(o.주문번호), fx = r ? +r.환율 : rateOn(S.fx, o.발송일 || o.결제일 || o.주문일), 상품가 = Math.round((o.정가 || 0) * o.수량 * 100) / 100;
+      return {o, 등록일: r ? r.일자 : '', 등록: r ? '완료' : o.수령확인일 ? '대기' : '', 상품가, fx, 상품가W: Math.round(상품가 * fx), 결제W: Math.round(o.결제금액 * fx)}; });
+  const tot = k => rows.reduce((s, x) => s + (+(k in x ? x[k] : x.o[k]) || 0), 0);
+  $('#main').innerHTML = `<div class="bar"><select id="om"><option value="">전체 월</option>${months.map(x => `<option ${x === om ? 'selected' : ''}>${x}</option>`).join('')}</select>
+    <select id="ot"><option value="">전체</option>${['판매','반품','취소','미발송','내부구매'].map(x => `<option ${x === ft ? 'selected' : ''}>${x}</option>`).join('')}</select>
     <input type="search" id="ok" placeholder="품번·주문번호·상품명·운송장번호" value="${esc(S.oKw || '')}"><span>${rows.length}건</span>
     <button class="s" id="ox">엑셀 받기</button></div>
-    <div class="wrap"><table><tr><th>주문번호</th><th>결제일</th><th>Tmall 발송일</th><th>ERP 출고일</th><th>운송장번호</th><th>품번</th><th>색상</th><th>상품명</th><th class=n>수량</th><th class=n>결제(¥)</th><th class=n>환불(¥)</th><th>주문상태</th><th>환불상태</th><th>구분</th><th>판매등록</th></tr>
-    ${rows.slice(0, 1000).map(o => `<tr><td>${o.주문번호}</td><td>${o.결제일}</td><td>${o.발송일}</td><td>${o.ERP출고일 || ''}</td><td>${o.운송장번호}</td><td>${o.품번}</td><td>${o.색상}</td><td>${esc(o.상품명)}</td><td class=n>${o.수량}</td><td class=n>${fmt(o.결제금액,2)}</td><td class=n>${o.환불금액 ? fmt(o.환불금액,2) : ''}</td><td>${o.주문상태}</td><td>${o.환불상태}</td><td><span class="tag t${o.정산구분}">${o.정산구분}</span>${o.내부구매 ? ' <span class="tag t내부">내부구매</span>' : ''}</td><td>${reg.has(o.주문번호) ? '완료' : ''}</td></tr>`).join('')}</table></div>`;
+    <div class="wrap"><table><tr><th>주문번호</th><th>결제일</th><th>Tmall 발송일</th><th>수령확인일</th><th>판매등록일</th><th>등록</th><th>운송장번호</th><th>품번</th><th>색상</th><th>상품명</th><th class=n>수량</th><th class=n>상품가(¥)</th><th class=n>결제(¥)</th><th class=n>환불(¥)</th><th class=n>환율</th><th class=n>상품가(₩)</th><th class=n>결제(₩)</th><th>주문상태</th><th>환불상태</th><th>구분</th></tr>
+    <tr class="otot"><th colspan=10>합계 ${fmt(rows.length)}건</th><th class=n>${fmt(tot('수량'))}</th><th class=n>${fmt(tot('상품가'),2)}</th><th class=n>${fmt(tot('결제금액'),2)}</th><th class=n>${fmt(tot('환불금액'),2)}</th><th></th><th class=n>${fmt(tot('상품가W'))}</th><th class=n>${fmt(tot('결제W'))}</th><th colspan=3></th></tr>
+    ${rows.slice(0, 1000).map(({o, ...x}) => `<tr><td>${o.주문번호}</td><td>${o.결제일}</td><td>${o.발송일}</td><td>${o.수령확인일 || ''}</td><td>${x.등록일}</td><td>${x.등록 === '완료' ? '<span class="ok">완료</span>' : x.등록}</td><td>${o.운송장번호}</td><td>${o.품번}</td><td>${o.색상}</td><td>${esc(o.상품명)}</td><td class=n>${o.수량}</td><td class=n>${fmt(x.상품가,2)}</td><td class=n>${fmt(o.결제금액,2)}</td><td class=n>${o.환불금액 ? fmt(o.환불금액,2) : ''}</td><td class=n>${x.fx || '-'}</td><td class=n>${x.fx ? fmt(x.상품가W) : ''}</td><td class=n>${x.fx ? fmt(x.결제W) : ''}</td><td>${o.주문상태}</td><td>${o.환불상태}</td><td><span class="tag t${o.정산구분}">${o.정산구분}</span>${o.내부구매 ? ' <span class="tag t내부">내부구매</span>' : ''}</td></tr>`).join('')}</table></div>`;
+  const hh = $('#main table tr').offsetHeight; document.querySelectorAll('tr.otot th').forEach(t => t.style.top = hh + 'px'); // 합계 행도 머리글 바로 밑에 고정
+  $('#om').onchange = e => { S.oMonth = e.target.value; orderList(); };
   $('#ot').onchange = e => { S.oType = e.target.value; orderList(); };
   $('#ok').oninput = e => { S.oKw = e.target.value; clearTimeout(S.t); S.t = setTimeout(() => { orderList(); const i = $('#ok'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 300); };
-  $('#ox').onclick = () => { const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows.map(({SKU, 정산확정, ...x}) => ({...x, 판매등록: reg.has(x.주문번호) ? '완료' : ''}))), '주문'); XLSX.writeFile(wb, `TmallGlobal_주문리스트_${today()}.xlsx`); };
+  $('#ox').onclick = () => { const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows.map(({o: {SKU, 정산확정, ...o}, ...x}) => ({...o, 판매등록일: x.등록일, 판매등록: x.등록, 상품가: x.상품가, 환율: x.fx || '', 상품가W: x.fx ? x.상품가W : '', 결제W: x.fx ? x.결제W : ''}))), '주문'); XLSX.writeFile(wb, `TmallGlobal_주문리스트_${om || today()}.xlsx`); };
 }
 
 /* ---------- 관리 ---------- */
