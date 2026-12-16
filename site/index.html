@@ -521,9 +521,12 @@ function register() {
   const noFx = [...new Set(lines.filter(l => !l.환율).map(l => l.일자))], waiting = S.orders.filter(o => isShipped(o) && !o.ERP출고일 && !S.regs.some(r => r.주문번호 === o.주문번호));
   const batches = Object.values(S.regs.reduce((m, r) => { const b = m[r.배치] = m[r.배치] || {배치: r.배치, 일시: r.등록일시, 등록자: r.등록자, 행: 0, 수량: 0, 금액: 0, 기간: []}; b.행++; b.수량 += r.수량; b.금액 += r.실판매금액; b.기간.push(r.일자); return m; }, {})).sort((a,b) => String(b.배치).localeCompare(String(a.배치)));
   const sale = lines.filter(l => l.구분 === '판매'), ret = lines.filter(l => l.구분 === '반품');
+  // 등록 확정 = 마지막으로 받은 파일의 행 그대로. 그 뒤 목록이 바뀌면(새 업로드·기준일 변경) 다시 받아야 확정 가능
+  const ks = a => a.map(l => l.키).join(), dl = S.regDl && ks(S.regDl) === ks(lines) ? S.regDl : null;
   $('#main').innerHTML = `<h2>미등록 판매·반품</h2>
     <div class="bar">ERP 출고일 기준일 <input type="date" id="upto" value="${upto}">
-      <button class="p" id="dl" ${!lines.length || noFx.length ? 'disabled' : ''}>판매등록 파일 다운로드 · 등록 확정</button>
+      <button class="s" id="dl" ${!lines.length || noFx.length ? 'disabled' : ''}>판매등록 파일 다운로드</button>
+      <button class="p" id="cf" ${dl ? '' : 'disabled'} title="${dl ? '받은 파일 ' + dl.length + '행을 등록 확정' : '파일을 먼저 받아 주세요'}">등록 확정</button>
       <span class="${noFx.length ? 'ng' : 'num'}">${noFx.length ? '환율 없음: ' + noFx.join(', ') : '판매 ' + fmt(sale.reduce((s,l) => s + l.수량, 0)) + '개 ₩' + fmt(sale.reduce((s,l) => s + l.실판매금액, 0)) + ' · 반품 ' + ret.length + '건 ₩' + fmt(ret.reduce((s,l) => s + l.실판매금액, 0))}</span></div>
     <div class="wrap"><table><tr><th>구분</th><th>일자</th><th>주문번호</th><th>품번</th><th>색상</th><th>상품명</th><th class=n>수량</th><th class=n>¥</th><th class=n>환율</th><th class=n>실판매금액</th><th>비고</th></tr>
     ${lines.map(l => `<tr><td><span class="tag t${l.구분}">${l.구분}</span></td><td>${l.일자}</td><td>${l.주문번호}</td><td>${l.품번}</td><td>${l.색상}</td><td>${esc(l.상품명)}</td><td class=n>${l.수량}</td><td class=n>${fmt(l.CNY,2)}</td><td class=n>${l.환율 || '-'}</td><td class=n>${fmt(l.실판매금액)}</td><td>${esc(l.비고2)}${S.internal.has(l.주문번호) ? ' <span class="tag t내부">내부구매</span>' : ''}</td></tr>`).join('') || '<tr><td colspan=11>미등록 건 없음</td></tr>'}</table></div>
@@ -533,9 +536,10 @@ function register() {
     ${batches.map(b => `<tr><td>${b.배치}</td><td>${esc(b.일시)}</td><td>${esc(b.등록자)}</td><td>${range(b.기간)}</td><td class=n>${b.행}</td><td class=n>${b.수량}</td><td class=n>${fmt(b.금액)}</td>
       <td><button class="s" data-re="${b.배치}">다시 받기</button>${S.user.권한 === 'admin' ? ` <button class="s" data-cx="${b.배치}">등록 취소</button>` : ''}</td></tr>`).join('')}</table></div>`;
   $('#upto').onchange = e => { S.upto = e.target.value; register(); };
-  $('#dl').onclick = async () => {
-    if (!confirm(`${lines.length}행을 판매등록 파일로 받고 등록 확정합니다`)) return;
-    try { const j = await api('register', {lines}); xlsxOut(lines, `TmallGlobal_판매등록_${j.batch}.xlsx`); await load(); register(); }
+  $('#dl').onclick = () => { S.regDl = lines; xlsxOut(lines, `TmallGlobal_판매등록_미확정_${today().slice(2).replace(/-/g, '')}.xlsx`); register(); };
+  $('#cf').onclick = async () => {
+    if (!confirm(`받은 파일 ${dl.length}행을 등록 확정합니다 (ERP 업로드를 마친 뒤 눌러 주세요)`)) return;
+    try { await api('register', {lines: dl}); S.regDl = null; await load(); register(); }
     catch (x) { alert(x.message); }
   };
   document.querySelectorAll('[data-re]').forEach(b => b.onclick = () => xlsxOut(S.regs.filter(r => String(r.배치) === b.dataset.re).map(r => ({...r, 운송장번호: (S.orders.find(o => o.주문번호 === r.주문번호) || {}).운송장번호, 비고2: r.구분 === '반품' ? '출고 후 환불' : ''})), `TmallGlobal_판매등록_${b.dataset.re}.xlsx`));
