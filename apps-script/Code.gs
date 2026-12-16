@@ -20,7 +20,7 @@ const SHEETS = {
   '내부구매': ['주문번호', '업로드ID', '등록자'],
   '업로드': ['업로드ID', '일시', '사용자', '종류', '파일명', '내용'],
   '설정': ['키', '값', '수정일시', '수정자'],
-  '원가': ['품번', '원가', '복종명'],
+  '원가': ['품번', '원가', '복종명', '택가'],
   '로그': ['일시', '사용자', '작업', '내용'],
   '광고비': ['키', '교역일', '구분', '금액', '잔액', '비고', '수집ID'],
   '수집': ['수집ID', '일시', '종류', '기간', '요약', '파일'],
@@ -184,7 +184,7 @@ function dataRead_() {
     uploads: rows('업로드').reverse(),
     ads: json2_('광고비'), shots: rows('수집').reverse(),
     config: Object.fromEntries(rows('설정').map(r => [r.키, JSON.parse(r.값 || 'null')])),
-    costs: sheet_('원가').getDataRange().getValues().slice(1).map(r => [String(r[0]), +r[1], String(r[2])]) };
+    costs: sheet_('원가').getDataRange().getValues().slice(1).map(r => [String(r[0]), +r[1], String(r[2]), +r[3] || 0]) };
 }
 const UPLOAD_KIND = { orders: ['주문', 'Tmall 주문', 3], erp: ['ERP', 'ERP 출고/반품', 3], internal: ['내부구매', '내부구매', 3] };
 function upload_(r, u) {
@@ -223,9 +223,10 @@ function setConfig_(key, value, u) {
 }
 function setCosts_(list, u) {
   if (!Array.isArray(list) || !list.length) return { ok: false, error: '원가 행이 없습니다' };
-  const rows = list.filter(r => r && r[0] && +r[1] > 0).map(r => [String(r[0]), +r[1], String(r[2] || '')]);
-  const sh = sheet_('원가'); if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 3).clearContent();
-  sh.getRange(2, 1, rows.length, 1).setNumberFormat('@'); sh.getRange(2, 1, rows.length, 3).setValues(rows);
+  const rows = list.filter(r => r && r[0] && +r[1] > 0).map(r => [String(r[0]), +r[1], String(r[2] || ''), +r[3] || 0]); // 택가 = 한국 택가(원)
+  const sh = sheet_('원가'); sh.getRange(1, 4).setValue('택가'); // 택가 열이 없던 기존 시트에 머리글 추가
+  if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 4).clearContent();
+  sh.getRange(2, 1, rows.length, 1).setNumberFormat('@'); sh.getRange(2, 1, rows.length, 4).setValues(rows);
   log_(u.이메일, '원가 등록', rows.length + '개 품번'); return { ok: true, n: rows.length };
 }
 function register_(lines, u) {

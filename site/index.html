@@ -197,7 +197,7 @@ async function load() {
   const j = await api('data', {}, !S.user); S.user = j.user; S.orders = j.orders; S.erp = j.erp; S.fx = j.fx; S.fxAt = j.fxAt;
   S.regs = j.regs.map(r => ({...r, 주문번호: String(r.주문번호), 수량: +r.수량, CNY: +r.CNY, 환율: +r.환율, 실판매금액: +r.실판매금액}));
   S.internal = new Set(j.internal); S.uploads = j.uploads; S.ads = j.ads || []; S.shots = j.shots || [];
-  S.cfg = j.config || {}; S.cost = Object.fromEntries((j.costs || []).map(r => [r[0], r[1]])); S.sub = Object.fromEntries((j.costs || []).map(r => [r[0], r[2]]));
+  S.cfg = j.config || {}; S.cost = Object.fromEntries((j.costs || []).map(r => [r[0], r[1]])); S.sub = Object.fromEntries((j.costs || []).map(r => [r[0], r[2]])); S.tagKR = Object.fromEntries((j.costs || []).filter(r => r[3]).map(r => [r[0], r[3]]));
   S.orders.forEach(o => o.내부구매 = S.internal.has(o.주문번호));
   assignErpDates(S.orders, S.erp, S.regs);
   S.store = (S.erp.find(e => e.구분 === '출고') || {}).매장코드 || 'K2030';
@@ -285,18 +285,24 @@ function pieChart(sel, d) {
 function report() {
   const fee = S.cfg.비용, tg = S.cfg.목표 || {};
   if (!fee || !Object.keys(tg).length) { $('#main').innerHTML = `<h2>목표 대비 실적</h2><div class="card">관리 탭에서 매출목표·비용률 등록 필요</div>`; return; }
-  const all = monthlyPerf(S.orders, S.fx, tg, fee, S.cost, today().slice(0, 7), Object.fromEntries(adsLedger(S.ads, S.fx, S.cfg.입금 || []).월.map(r => [r.월, r.사용W])));
+  const all = monthlyPerf(S.orders, S.fx, tg, fee, S.cost, today().slice(0, 7), Object.fromEntries(adsLedger(S.ads, S.fx, S.cfg.입금 || []).월.map(r => [r.월, r.사용W])), S.tagKR || {});
   const years = [...new Set(all.map(r => r.월.slice(0, 4)))].sort().reverse(), y = years.includes(S.tYear) ? S.tYear : (years.includes(today().slice(0, 4)) ? today().slice(0, 4) : years[0]);
   const rs = all.filter(r => r.월.startsWith(y)), live = rs.filter(r => r.손익 !== null);
   const sum = (a, k) => a.reduce((s, r) => s + (r[k] || 0), 0), pct = v => v === null || !isFinite(v) || Math.abs(v) > 10 ? '-' : (v * 100).toFixed(1) + '%', won = v => (v < 0 ? '−₩' : '₩') + fmt(Math.abs(v));
-  const T = {목표: sum(rs, '목표'), 목표경과: sum(live, '목표'), 순매출: sum(rs, '순매출'), 결제: sum(rs, '결제'), 택가: sum(rs, '택가'), 상품가W: sum(rs, '상품가W'), 손익: sum(live, '손익')};
+  const T = {목표: sum(rs, '목표'), 목표경과: sum(live, '목표'), 순매출: sum(rs, '순매출'), 결제: sum(rs, '결제'), 택가: sum(rs, '택가'), 상품가W: sum(rs, '상품가W'), 매출W: sum(rs, '매출W'), 환불W: sum(rs, '환불W'), 손익: sum(live, '손익')};
   const card = (a, b, c) => `<div><small>${a}</small><strong>${b}</strong><em>${c}</em></div>`;
-  const now = today().slice(0, 7), months = rs.map(r => r.월), m = months.includes(S.tMonth) ? S.tMonth : (months.includes(now) ? now : months[months.length - 1]), C = rs.find(r => r.월 === m), M = +m.slice(5) + '월';
-  const upto = rs.filter(r => r.월 <= m), cumT = sum(upto, '목표'), cumS = sum(upto, '순매출');
-  $('#main').innerHTML = `<div class="bar noprint">연도 <select id="ty">${years.map(x => `<option ${x === y ? 'selected' : ''}>${x}</option>`).join('')}</select> 월 <select id="tm">${months.map(x => `<option value="${x}" ${x === m ? 'selected' : ''}>${+x.slice(5)}월</option>`).join('')}</select><button class="s" onclick="print()">PDF 저장</button></div>
-  <h2>${y}년 목표 대비 실적</h2>
-  <div class="kpi k10">${card('연간 목표', '₩' + fmt(T.목표), '')}${card('매출액(연간)', '₩' + fmt(T.상품가W), '商品价格 기준')}${card('순매출(연간)', '₩' + fmt(T.순매출), '')}${card('달성률(연간)', pct(T.목표 ? T.순매출 / T.목표 : null), '')}${card('택가 대비 할인율', pct(T.택가 ? 1 - T.결제 / T.택가 : null), '연간')}${card(`${M} 목표`, '₩' + fmt(C.목표), '')}${card(`매출액(${M})`, '₩' + fmt(C.상품가W), '商品价格 기준')}${card(`순매출(${M})`, '₩' + fmt(C.순매출), '')}${card(`달성률(${M})`, pct(C.목표 ? C.순매출 / C.목표 : null), '')}${card(`예상 판매손익(${M})`, C.손익 === null ? '-' : won(C.손익), '손익률 ' + pct(C.순매출 && C.손익 !== null ? C.손익 / C.순매출 : null))}</div>
-  <div class="grid g12"><div class="card"><h3>누계 목표·실적 (만원) · ${M}까지</h3><div id="tc"></div></div><div class="card"><h3>주간 목표·순매출 (만원) · 달성률</h3><div id="tl"></div></div></div>
+  // 월 선택: 한 달 또는 '연간'(그 해 누계) · 카드·그래프·주간·TOP5가 같은 형식으로 선택 기간을 보여 줌
+  const now = today().slice(0, 7), months = rs.map(r => r.월), yr = S.tMonth === '연간';
+  const m = yr ? y : months.includes(S.tMonth) ? S.tMonth : (months.includes(now) ? now : months[months.length - 1]), M = yr ? '연간' : +m.slice(5) + '월';
+  const pick = yr ? rs : rs.filter(r => r.월 === m), pl = pick.filter(r => r.손익 !== null), sp = k => sum(pick, k);
+  const C = {목표: sp('목표'), 상품가W: sp('상품가W'), KR택가: sp('KR택가'), 택가없음: sp('택가없음'), 매출W: sp('매출W'), 환불W: sp('환불W'), 순매출: sp('순매출'), 결제: sp('결제'), 택가: sp('택가'),
+    손익: pl.length ? sum(pl, '손익') : null, 목표경과: sum(pick.filter(r => r.월 <= now), '목표')};
+  const upto = yr ? rs : rs.filter(r => r.월 <= m), cumT = sum(upto, '목표'), cumS = sum(upto, '순매출');
+  $('#main').innerHTML = `<div class="bar noprint">연도 <select id="ty">${years.map(x => `<option ${x === y ? 'selected' : ''}>${x}</option>`).join('')}</select> 월 <select id="tm"><option value="연간" ${yr ? 'selected' : ''}>연간</option>${months.map(x => `<option value="${x}" ${x === m ? 'selected' : ''}>${+x.slice(5)}월</option>`).join('')}</select><button class="s" onclick="print()">PDF 저장</button></div>
+  <h2>${y}년 ${M} 실적</h2>
+  <div class="kpi k8">${card('목표', '₩' + fmt(C.목표), yr ? '연간' : M)}${card('매출액 (ERP)', '₩' + fmt(C.상품가W), '商品价格 = ERP 판매등록가')}${card('KR 택가 금액', C.KR택가 ? '₩' + fmt(C.KR택가) : '-', C.택가없음 ? `택가 미등록 ${fmt(C.택가없음)}개 제외` : '상품기초정보 택가')}${card('결제금액', '₩' + fmt(C.매출W), '')}
+    ${card('순매출', '₩' + fmt(C.순매출), '환불 −₩' + fmt(C.환불W))}${card('택가 대비 할인율', pct(C.택가 ? 1 - C.결제 / C.택가 : null), '商品价格 대비 결제금액')}${card('달성률', pct(C.목표 ? C.순매출 / C.목표 : null), yr && C.목표경과 !== C.목표 ? '경과월 목표 대비 ' + pct(C.목표경과 ? C.순매출 / C.목표경과 : null) : '')}${card('예상 판매손익', C.손익 === null ? '-' : won(C.손익), '손익률 ' + pct(C.순매출 && C.손익 !== null ? C.손익 / C.순매출 : null))}</div>
+  <div class="grid g12"><div class="card"><h3>누계 목표·실적 (만원) · ${yr ? '연간' : M + '까지'}</h3><div id="tc"></div></div><div class="card"><h3>주간 목표·순매출 (만원) · 달성률</h3><div id="tl"></div></div></div>
   <div class="grid"><div class="card"><h3>주간 실적 · ${M}</h3><div class="wrap"><table id="wk"></table></div></div><div class="card"><h3>복종별 결제금액 구성비 · ${M}</h3><div id="pie"></div></div></div>
   <h2>판매수량 TOP5 · ${M}</h2><div class="top" id="top"></div>
   <h2>월별 실적·예상 판매손익 (원)</h2><div class="wrap"><table><tr><th>월</th><th class=n>목표</th><th class=n>순매출</th><th class=n>달성률</th><th class=n>할인율</th><th class=n>TP 비용</th><th class=n>마케팅비</th><th class=n>상품원가</th><th class=n>예상 판매손익</th><th class=n>손익률</th></tr>
@@ -306,7 +312,7 @@ function report() {
   $('#tm').onchange = e => { S.tMonth = e.target.value; report(); };
   const mil = v => Math.round(v / 1e4);
   // 주간: 그 해 첫 달 1일부터 조회월 말일까지(오늘이 그 사이면 오늘까지)
-  const first = rs[0].월 + '-01', end = ymd(new Date(+m.slice(0, 4), +m.slice(5), 0));
+  const first = rs[0].월 + '-01', end = yr ? y + '-12-31' : ymd(new Date(+m.slice(0, 4), +m.slice(5), 0));
   const wk = weeklyPerf(S.orders, S.fx, tg, first, end < today() ? end : today() < first ? end : today());
   barChart('#tc', [['연간 목표', mil(T.목표), '#A29B89'], ['누계 목표', mil(cumT), '#6b8fc7'], ['누계 실적', mil(cumS), '#1F3A5C', '달성률 ' + pct(cumT ? cumS / cumT : null)]]);
   lineChart('#tl', wk.map(w => w.주.slice(5).replace('-', '/')), [['주간 목표', wk.map(w => mil(w.목표)), '#A29B89'], ['주간 순매출', wk.map(w => mil(w.순매출)), '#1F3A5C']], wk.map(w => pct(w.달성률)));
@@ -664,15 +670,15 @@ function settings() {
       let n = 0; for (let m = 1; m <= 12; m++) { const c = a[h].findIndex(v => String(v).trim() === m + '월'); const v = Math.round(+row[c] || 0); if (c >= 0 && v) { tg[`${yr}-${String(m).padStart(2, '0')}`] = v; n++; } }
       redraw(); say(`${yr}년 ${n}개월 불러옴 · 합계 ₩${fmt(Object.entries(tg).filter(([k]) => k.startsWith(yr)).reduce((s, [, v]) => s + v, 0))} · 저장 버튼을 눌러야 반영`);
     } catch (x) { say(x.message, 1); } };
-  // 상품기초정보 '복종별 판매현황' 시트: 품번 · 복종명 · 사후원가(V+)
+  // 상품기초정보 '복종별 판매현황' 시트: 품번 · 복종명 · 사후원가(V+) · 택가(한국)
   $('#cup').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return;
     try { const wb = XLSX.read(await f.arrayBuffer(), {type: 'array'}), ws = wb.Sheets['복종별 판매현황'] || wb.Sheets[wb.SheetNames[0]];
       const a = XLSX.utils.sheet_to_json(ws, {header: 1, defval: ''}), h = a.findIndex(r => r.includes('품번') && r.includes('사후원가(V+)'));
       if (h < 0) throw new Error('품번·사후원가(V+) 머리글을 찾지 못함');
       const c = k => a[h].indexOf(k), m = new Map();
-      a.slice(h + 1).forEach(r => { const p = String(r[c('품번')]).trim(), v = +r[c('사후원가(V+)')]; if (p && v > 0 && !m.has(p)) m.set(p, [p, v, String(r[c('복종명')] || '')]); });
+      a.slice(h + 1).forEach(r => { const p = String(r[c('품번')]).trim(), v = +r[c('사후원가(V+)')]; if (p && v > 0 && !m.has(p)) m.set(p, [p, v, String(r[c('복종명')] || ''), +r[c('택가')] || 0]); });
       if (!m.size) throw new Error('원가 행이 없음');
-      const j = await api('setCosts', {rows: [...m.values()]}); await load(); settings(); say(`상품원가 ${fmt(j.n)}개 품번 저장`);
+      const j = await api('setCosts', {rows: [...m.values()]}); await load(); settings(); say(`상품원가·택가 ${fmt(j.n)}개 품번 저장 (택가 있는 품번 ${fmt([...m.values()].filter(r => r[3]).length)}개)`);
     } catch (x) { say(x.message, 1); } };
 }
 

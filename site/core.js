@@ -150,12 +150,13 @@ function resolveInternal(rows, orders, from, to) {
 
 // 월별 목표 대비 실적·예상 판매손익 (내부구매 제외, 원화 = 결제일 CNY 매매기준율)
 // fee: {수수료(플랫폼+알리페이), TP율} 비율, TP고정 원/월, TP고정월 {월: 원} 월별 예외 · cost: {품번: 원가(V+)} · upto: 손익을 계산할 마지막 월 · adsW: {월: 광고 사용 원화} = 마케팅비 (adsLedger)
-function monthlyPerf(orders, rates, targets, fee, cost, upto, adsW = {}) {
-  const M = {}, get = k => M[k] = M[k] || {월: k, 목표: 0, 결제: 0, 택가: 0, 상품가W: 0, 매출W: 0, 환불W: 0, 수량: 0, 원가: 0, 원가없음: 0};
+// tagKR: 품번 → 한국 택가(원, 상품기초정보) · KR택가 = 한국 택가 × 수량, 택가없음 = 택가 미등록 수량
+function monthlyPerf(orders, rates, targets, fee, cost, upto, adsW = {}, tagKR = {}) {
+  const M = {}, get = k => M[k] = M[k] || {월: k, 목표: 0, 결제: 0, 택가: 0, 상품가W: 0, KR택가: 0, 택가없음: 0, 매출W: 0, 환불W: 0, 수량: 0, 원가: 0, 원가없음: 0};
   Object.keys(targets || {}).forEach(k => get(k).목표 = +targets[k] || 0);
   orders.filter(o => o.결제일 && !o.내부구매).forEach(o => {
     const m = get(o.결제일.slice(0, 7)), r = rateOn(rates, o.결제일), ref = o.환불상태 === '환불완료' ? o.환불금액 : 0;
-    m.결제 += o.결제금액; m.택가 += (o.정가 || 0) * o.수량; m.상품가W += Math.round((o.정가 || 0) * o.수량 * r); m.매출W += Math.round(o.결제금액 * r); m.환불W += Math.round(ref * r);
+    m.결제 += o.결제금액; m.택가 += (o.정가 || 0) * o.수량; m.상품가W += Math.round((o.정가 || 0) * o.수량 * r); if (tagKR[o.품번]) m.KR택가 += tagKR[o.품번] * o.수량; else m.택가없음 += o.수량; m.매출W += Math.round(o.결제금액 * r); m.환불W += Math.round(ref * r);
     if (!ref) { m.수량 += o.수량; const c = cost[o.품번]; if (c) m.원가 += c * o.수량; else m.원가없음 += o.수량; }
   });
   return Object.values(M).sort((a, b) => a.월.localeCompare(b.월)).map(m => {
