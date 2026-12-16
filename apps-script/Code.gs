@@ -3,7 +3,7 @@
  *
  * 웹페이지(GitHub Pages) → doPost(JSON, text/plain) → 이 시트에 누적
  *   사용자   가입·승인·비밀번호(해시)        주문     Tmall 주문(주문번호 기준 덮어쓰기)
- *   ERP      ERP 출고/반품(행 키 기준)       환율     서울외국환중개 CNH 매매기준율(자동 수집)
+ *   ERP      ERP 출고/반품(행 키 기준)       환율     하나은행 CNY 매매기준율(자동 수집)
  *   등록     ERP 판매등록 이력(주문번호+구분) 내부구매 후기용 내부구매 주문번호
  *   업로드   업로드 1회 = 1행 (삭제하면 그 업로드로 들어간 행만 지움)
  *   로그     로그인·등록 등 작업 기록
@@ -55,24 +55,24 @@ function doPost(e) {
     if (a === 'signup') return out_(signup_(req));
     if (a === 'resetRequest') return out_(resetRequest_(req));
     if (a === 'resetConfirm') return out_(resetConfirm_(req));
-    if (a === 'ingest') return out_(withLock_(() => ingest_(req)));
+    if (a === 'ingest') return out_(clearAfter_(withLock_(() => ingest_(req))));
     if (a === 'ticket' || a === 'pull') return out_(stageKey_(req) || (a === 'ticket' ? ticket_() : pull_(req.ticket)));
     if (a === 'stage') return out_(stage_(req));
     const u = auth_(req.token); if (!u) return out_({ ok: false, error: '로그인이 필요합니다', auth: false });
     if (a === 'me') return out_({ ok: true, user: pub_(u) });
     if (a === 'data') return out_(data_(u));
-    if (a === 'upload') return out_(withLock_(() => upload_(req, u)));
-    if (a === 'deleteUpload') return out_(withLock_(() => deleteUpload_(req.id, u)));
-    if (a === 'register') return out_(withLock_(() => register_(req.lines, u)));
+    if (a === 'upload') return out_(clearAfter_(withLock_(() => upload_(req, u))));
+    if (a === 'deleteUpload') return out_(clearAfter_(withLock_(() => deleteUpload_(req.id, u))));
+    if (a === 'register') return out_(clearAfter_(withLock_(() => register_(req.lines, u))));
     if (a === 'images') return out_(images_(req.codes));
     if (a === 'refreshFx') { refreshFx(); return out_({ ok: true }); }
     if (a === 'shot') return out_(shot_(req.id));
     if (u.권한 !== 'admin') return out_({ ok: false, error: '관리자 권한 필요' });
     if (a === 'users') return out_({ ok: true, users: users_().map(pub_) });
     if (a === 'setUser') return out_(withLock_(() => setUser_(req, u)));
-    if (a === 'setConfig') return out_(withLock_(() => setConfig_(req.key, req.value, u)));
-    if (a === 'setCosts') return out_(withLock_(() => setCosts_(req.rows, u)));
-    if (a === 'cancelBatch') return out_(withLock_(() => cancelBatch_(req.batch, u)));
+    if (a === 'setConfig') return out_(clearAfter_(withLock_(() => setConfig_(req.key, req.value, u))));
+    if (a === 'setCosts') return out_(clearAfter_(withLock_(() => setCosts_(req.rows, u))));
+    if (a === 'cancelBatch') return out_(clearAfter_(withLock_(() => cancelBatch_(req.batch, u))));
     if (a === 'ingestKey') return out_(ingestKey_(u));
     return out_({ ok: false, error: '알 수 없는 작업' });
   } catch (x) { return out_({ ok: false, error: String(x.message || x) }); }
@@ -156,14 +156,30 @@ function setUser_(r, admin) {
 }
 
 /* ---------- 데이터 ---------- */
+// 매일 10시 트리거가 환율을 갱신. 트리거가 멈췄을 때만(36시간 경과) 요청 중에 갱신
 function data_(u) {
+  if (Date.now() - (+PropertiesService.getScriptProperties().getProperty('FX_AT') || 0) > 36 * 36e5) { try { refreshFx(); } catch (x) {} }
+  return Object.assign({ ok: true, user: pub_(u) }, dataCached_());
+}
+// 시트 읽기 결과를 스크립트 캐시에 조각으로 보관(값 하나 100KB 제한). 쓰기 작업 뒤 dataClear_로 비움
+// shortcut: 시트를 직접 고친 내용은 캐시가 끝날 때(1시간)까지 안 보임, 바로 보려면 관리자 탭에서 아무 설정이나 저장
+const DATA_TTL = 3600, DATA_CHUNK = 25000;
+function dataCached_() {
+  const c = CacheService.getScriptCache(), n = +c.get('D:n') || 0, keys = [...Array(n).keys()].map(i => 'D:' + i);
+  if (n) { const got = c.getAll(keys); if (keys.every(k => got[k] != null)) try { return JSON.parse(keys.map(k => got[k]).join('')); } catch (x) {} }
+  const d = dataRead_(), str = JSON.stringify(d), parts = {};
+  for (let i = 0, k = 0; i < str.length; i += DATA_CHUNK, k++) parts['D:' + k] = str.slice(i, i + DATA_CHUNK);
+  try { c.putAll(parts, DATA_TTL); c.put('D:n', String(Object.keys(parts).length), DATA_TTL); } catch (x) {} // 너무 크면 캐시 없이
+  return d;
+}
+function dataClear_() { CacheService.getScriptCache().remove('D:n'); }
+function dataRead_() {
   const p = PropertiesService.getScriptProperties();
-  if (Date.now() - (+p.getProperty('FX_AT') || 0) > 12 * 36e5) { try { refreshFx(); } catch (x) {} }
   // 같은 키는 마지막(가장 최근 업로드) 행만
   const json = n => [...new Map(sheet_(n).getDataRange().getValues().slice(1).map(r => [String(r[0]), JSON.parse(r[2])])).values()];
   const rows = n => { const v = sheet_(n).getDataRange().getValues(), h = v[0]; return v.slice(1).map(r => Object.fromEntries(h.map((k, j) => [k, r[j] instanceof Date ? fmt_(r[j], k === '일자' || k === '날짜') : r[j]]))); };
   const fx = {}; rows('환율').forEach(r => fx[r.날짜] = +r.환율);
-  return { ok: true, user: pub_(u), orders: json('주문'), erp: json('ERP'), fx, fxAt: p.getProperty('FX_AT'),
+  return { orders: json('주문'), erp: json('ERP'), fx, fxAt: p.getProperty('FX_AT'),
     regs: rows('등록'), internal: [...new Set(rows('내부구매').map(r => String(r.주문번호)))],
     uploads: rows('업로드').reverse(),
     ads: json2_('광고비'), shots: rows('수집').reverse(),
@@ -286,17 +302,25 @@ function json2_(n) { // 키(첫 열) 기준 마지막 행만, 머리글을 키�
   return [...new Map(v.slice(1).map(r => [String(r[0]), Object.fromEntries(h.map((k, j) => [k, r[j] instanceof Date ? fmt_(r[j], true) : r[j]]))])).values()];
 }
 
-/* ---------- 환율 (서울외국환중개 CNH 매매기준율) ---------- */
+/* ---------- 환율 (하나은행 CNY 매매기준율, 날짜별 최종 고시 · 네이버 금융 제공) ---------- */
+// shortcut: 공식 API가 아닌 네이버 금융 내부 주소, 막히거나 형식이 바뀌면 이 함수만 다른 출처로 교체
+const FX_URL = 'https://api.stock.naver.com/marketindex/exchange/FX_CNYKRW/prices?pageSize=60&page=';
 function refreshFx() {
-  const tz = 'Asia/Seoul', to = new Date(), from = new Date(Date.now() - 400 * 864e5), f = d => Utilities.formatDate(d, tz, 'yyyy-MM-dd');
-  const t = UrlFetchApp.fetch(`http://www.smbs.biz/ExRate/StdExRate_xml.jsp?arr_value=CNH_${f(from)}_${f(to)}`, { muteHttpExceptions: true }).getContentText('EUC-KR');
-  const m = [...t.matchAll(/label='(\d{2})\.(\d{2})\.(\d{2})'\s+value='([\d.]+)'/g)];
-  if (!m.length) throw new Error('환율 데이터 없음');
-  const sh = sheet_('환율'), have = {}; sh.getDataRange().getValues().slice(1).forEach((r, i) => have[r[0] instanceof Date ? fmt_(r[0], true) : String(r[0])] = i + 2);
-  const add = [];
-  m.forEach(x => { const d = `20${x[1]}-${x[2]}-${x[3]}`, rate = +x[4]; if (have[d]) sh.getRange(have[d], 2).setValue(rate); else add.push([d, rate]); });
-  if (add.length) { const r0 = sh.getLastRow() + 1; sh.getRange(r0, 1, add.length, 1).setNumberFormat('@'); sh.getRange(r0, 1, add.length, 2).setValues(add); }
+  const from = Utilities.formatDate(new Date(Date.now() - 400 * 864e5), 'Asia/Seoul', 'yyyy-MM-dd'), got = new Map();
+  for (let pg = 1; pg <= 10; pg++) { // 한 쪽 60영업일, 400일 전까지
+    const a = JSON.parse(UrlFetchApp.fetch(FX_URL + pg, { muteHttpExceptions: true }).getContentText());
+    if (!Array.isArray(a) || !a.length) break;
+    a.forEach(x => { if (/^\d{4}-\d{2}-\d{2}$/.test(x.localTradedAt) && +x.closePrice > 0) got.set(x.localTradedAt, +x.closePrice); });
+    if (a[a.length - 1].localTradedAt < from) break;
+  }
+  if (!got.size) throw new Error('환율 데이터 없음');
+  // 받아 온 기간은 새 값으로 통째로 교체(이전 출처 값이 남지 않게), 그보다 오래된 날짜만 유지. 한 번에 쓰기
+  const sh = sheet_('환율'), old = sh.getDataRange().getValues().slice(1).map(r => [r[0] instanceof Date ? fmt_(r[0], true) : String(r[0]), +r[1]]);
+  const min = [...got.keys()].sort()[0], rows = [...old.filter(r => r[0] < min), ...got].sort((a, b) => a[0].localeCompare(b[0]));
+  if (old.length > rows.length) sh.getRange(rows.length + 2, 1, old.length - rows.length, 2).clearContent();
+  sh.getRange(2, 1, rows.length, 1).setNumberFormat('@'); sh.getRange(2, 1, rows.length, 2).setValues(rows);
   PropertiesService.getScriptProperties().setProperty('FX_AT', String(Date.now()));
+  dataClear_();
 }
 
 /* ---------- 상품 이미지 (구글드라이브 상품기초정보_이미지포함/Image/{시즌}/{품번}.jpg) ---------- */
@@ -319,6 +343,7 @@ function parents_(f) { const out = []; let p = f.getParents(); for (let i = 0; i
 function sheet_(n) { const ss = SpreadsheetApp.getActive(); let sh = ss.getSheetByName(n);
   if (!sh && SHEETS[n]) { sh = ss.insertSheet(n); sh.appendRow(SHEETS[n]); sh.setFrozenRows(1); } // 나중에 추가된 시트(업로드)는 첫 사용 때 생성
   if (!sh) throw new Error(`시트 없음: ${n} (setup 실행 필요)`); return sh; }
+function clearAfter_(r) { dataClear_(); return r; }
 function out_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function withLock_(fn) { const l = LockService.getScriptLock(); l.waitLock(20000); try { return fn(); } finally { l.releaseLock(); } }
 function log_(who, what, detail) { sheet_('로그').appendRow([new Date(), who, what, detail]); }

@@ -145,7 +145,7 @@ function resolveInternal(rows, orders, from, to) {
   return { ids, 운송장: ids.length - sku, SKU: sku, 미확인: rows.length - ids.length };
 }
 
-// 월별 목표 대비 실적·예상 판매손익 (내부구매 제외, 원화 = 결제일 CNH 매매기준율)
+// 월별 목표 대비 실적·예상 판매손익 (내부구매 제외, 원화 = 결제일 CNY 매매기준율)
 // fee: {수수료(플랫폼+알리페이), TP율} 비율, TP고정 원/월, TP고정월 {월: 원} 월별 예외 · cost: {품번: 원가(V+)} · upto: 손익을 계산할 마지막 월 · adsW: {월: 광고 사용 원화} = 마케팅비 (adsLedger)
 function monthlyPerf(orders, rates, targets, fee, cost, upto, adsW = {}) {
   const M = {}, get = k => M[k] = M[k] || {월: k, 목표: 0, 결제: 0, 택가: 0, 매출W: 0, 환불W: 0, 수량: 0, 원가: 0, 원가없음: 0};
@@ -178,7 +178,7 @@ function weeklyPerf(orders, rates, targets, from, to) {
   return Object.values(W).sort((a, b) => a.주.localeCompare(b.주)).map(w => ({...w, 목표: Math.round(w.목표), 달성률: w.목표 ? w.순매출 / Math.round(w.목표) : null}));
 }
 
-// 광고비(만상대 계정 명세): 구분 소진·충전, 원화 = 교역일 CNH 매매기준율 · from~to(교역일) 포함
+// 광고비(만상대 계정 명세): 구분 소진·충전, 원화 = 교역일 CNY 매매기준율 · from~to(교역일) 포함
 // 광고 월별 원장. 돈의 흐름: 입금 계좌(입금, deposits) → 충전 → 광고 계정 → 사용(소진)
 // ¥: 광고 계정은 명세의 거래 후 잔액(키 = 기록 시각 순), 입금 계좌는 입금 − 충전 누계
 // ₩: 입금 환율을 선입선출로 충전에 넘기고, 충전분을 다시 선입선출로 사용에 넘김. 입금 내역이 모자라면 그 날 환율

@@ -228,7 +228,7 @@ function salesDetail(m) {
   const paid = S.orders.filter(o => o.결제일);
   const os = paid.filter(o => o.결제일.startsWith(m) && !o.내부구매);
   const refunded = o => o.환불상태 === '환불완료' ? o.환불금액 : 0;
-  const krw = (o, v) => Math.round(v * rateOn(S.fx, o.결제일)); // 결제일 CNH 매매기준율
+  const krw = (o, v) => Math.round(v * rateOn(S.fx, o.결제일)); // 결제일 CNY 매매기준율
   // 주간
   const W = {}; os.forEach(o => { const k = weekOf(o.결제일), w = W[k] = W[k] || {주: k, 결제:0, 환불:0, 건:0, 순W:0};
     w.결제 += o.결제금액; w.건++; w.환불 += refunded(o); w.순W += krw(o, o.결제금액) - krw(o, refunded(o)); });
@@ -374,7 +374,7 @@ function cost() {
     <div class="shots">${[].concat(J(s.파일 || '[]')).map(f => `<div class="img shot" data-f="${esc(f)}"><span class="sk" style="width:100%;height:100%"></span></div>`).join('')}</div></div>`).join('') || '<div class="mute">없음</div>'}</div></div>`;
   const svc = () => AV && AV.수수료 ? `${H('소비자 체험 향상 서비스비')}<div class="card">${svcT(A)}</div>` : '';
   const tx = () => AV ? `${H('알리페이 거래 내역')}<div class="card"><table><tr><th>일시</th><th>구분</th><th class=n>금액 ¥</th><th class=n>잔액 ¥</th><th>상대</th></tr>${(AV.rows || []).slice().reverse().map(r => `<tr><td>${esc(r.시각)}</td><td>${esc({광고충전: '광고 계정 충전', 수수료: '소비자 체험 향상 서비스비'}[r.구분] || r.구분)}</td><td class=n>${fmt(r.금액, 2)}</td><td class=n>${fmt(r.잔액, 2)}</td><td>${esc(r.상대)}</td></tr>`).join('')}</table></div>` : '';
-  const sal = () => sales ? `${H('판매내역')}<div class="kpi k4">${cnt('주문 건수', fmt(SV.건수) + '건')}${cnt('판매 수량', fmt(SV.수량) + '개')}${card('결제금액', SV.결제금액, SO.결제W, esc(sales.기간))}${card('환불금액', SV.환불금액, SO.환불W, esc(String(sales.일시)) + ' 수집')}</div>` : H('판매내역') + '<div class="card mute">수집 전</div>';
+  const sal = () => sales ? `${H('판매내역')}<div class="kpi k4">${cnt('주문 건수', fmt(SV.건수) + '건')}${cnt('판매 수량', fmt(SV.수량) + '개')}${card('결제금액', SV.결제금액, SO.결제W, esc(sales.기간))}${card('환불금액', SV.환불금액, SO.환불W, esc(String(sales.일시)) + ' 수집')}</div>${J(sales.파일 || '[]').length ? '<div class="bar" style="margin-top:8px"><button class="s" id="sxl">판매내역 엑셀 다운로드</button></div>' : ''}` : H('판매내역') + '<div class="card mute">수집 전</div>';
   const cap = () => A ? `<h2>알리페이 화면 캡처</h2><div class="card"><div class="mute">${esc(A.기간)} · ${esc(String(A.일시))} 수집</div><div class="shots">${[].concat(J(A.파일 || '[]')).map(f => `<div class="img shot" data-f="${esc(f)}"><span class="sk" style="width:100%;height:100%"></span></div>`).join('')}</div></div>` : '';
   $('#main').innerHTML = `<div class="bar noprint">기간 <select id="cm2"><option value="">전체 누적</option>${months.map(x => `<option ${x === m ? 'selected' : ''}>${x}</option>`).join('')}</select><button class="p" id="crp">리포트 받기</button><button class="s" id="axl">엑셀 다운로드</button></div>
   ${fund()}${ads()}${svc()}${tx()}${sal()}${cap()}`;
@@ -407,6 +407,10 @@ function cost() {
     l.href = URL.createObjectURL(new Blob([new Uint8Array(out)], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})); l.download = `광고비_정산_${X}_${today().slice(2).replace(/-/g, '')}.xlsx`; l.click(); setTimeout(() => URL.revokeObjectURL(l.href), 5000);
   } catch (x) { alert(x.message); } e.target.disabled = false; };
   chart('#adl');
+  // 예약 작업이 올린 원본 판매내역(맨 위 한국어 항목 행 추가본) 그대로 내려받기
+  if ($('#sxl')) $('#sxl').onclick = async e => { e.target.disabled = true; try {
+    const l = document.createElement('a'); l.href = (await api('shot', {id: [].concat(J(sales.파일))[0]}, true)).url; l.download = `판매내역_${String(sales.기간).replace(/\s*~\s*/, '_')}.xlsx`; l.click();
+  } catch (x) { alert(x.message); } e.target.disabled = false; };
   S.shotImg = S.shotImg || {};
   document.querySelectorAll('.shot[data-f]').forEach(async d => { const f = d.dataset.f;
     try { const u = S.shotImg[f] = S.shotImg[f] || (await api('shot', {id: f}, true)).url;
